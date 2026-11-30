@@ -528,6 +528,72 @@ describe("generateTurnStreaming for feedback interviews", () => {
     });
   });
 
+  describe("recording a hard stop as endCause time-limit", () => {
+    const pastCap = <T extends { now: Date }>(deps: T): T => ({
+      ...deps,
+      now: new Date(deps.now.getTime() + 8 * 60_000),
+    });
+
+    it("marks a voice interview cut at its hard stop", async () => {
+      const { deps, llm, interview } = await setupFeedback("voice");
+      llm.scriptInterviewerTurnStreams([
+        { textChunks: ["What made it stand out?"], shouldEndInterview: false },
+      ]);
+
+      await run(pastCap(deps), interview.id);
+
+      expect((await deps.interviewRepo.getById(interview.id))?.endCause).toBe("time-limit");
+    });
+
+    it("marks it on the non-streaming path too", async () => {
+      const { deps, llm, interview } = await setupFeedback("voice");
+      llm.scriptInterviewerTurns([{ utterance: "One more thing?", shouldEndInterview: false }]);
+
+      await generateTurn(
+        pastCap(deps),
+        inputFor(interview.id, [{ role: "user", content: "It was fine." }]),
+      );
+
+      expect((await deps.interviewRepo.getById(interview.id))?.endCause).toBe("time-limit");
+    });
+
+    it("does not mark a call that is still within its time, or one the participant ended", async () => {
+      const early = await setupFeedback("voice");
+      early.llm.scriptInterviewerTurnStreams([
+        { textChunks: ["Tell me more."], shouldEndInterview: false },
+      ]);
+      await run(early.deps, early.interview.id);
+      expect((await early.deps.interviewRepo.getById(early.interview.id))?.endCause).toBeNull();
+
+      const left = await setupFeedback("voice");
+      left.llm.scriptInterviewerTurnStreams([
+        { textChunks: ["Of course!"], shouldEndInterview: false, participantRequestedEnd: true },
+      ]);
+      await run(left.deps, left.interview.id);
+      expect((await left.deps.interviewRepo.getById(left.interview.id))?.endCause).toBeNull();
+    });
+
+    it("leaves a typed interview alone", async () => {
+      const { deps, llm, interview } = await setupFeedback("text");
+      llm.scriptInterviewerTurnStreams([{ textChunks: ["Thanks."], shouldEndInterview: false }]);
+
+      await run({ ...deps, now: new Date(deps.now.getTime() + 20 * 60_000) }, interview.id);
+
+      expect((await deps.interviewRepo.getById(interview.id))?.endCause).toBeNull();
+    });
+
+    it("still ends the call when the mark cannot be saved", async () => {
+      const { deps, llm, interview } = await setupFeedback("voice");
+      llm.scriptInterviewerTurnStreams([{ textChunks: ["Thanks."], shouldEndInterview: false }]);
+      vi.spyOn(deps.interviewRepo, "update").mockRejectedValue(new Error("check constraint"));
+      vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const events = await run(pastCap(deps), interview.id);
+
+      expect(events[events.length - 1]).toMatchObject({ type: "done", isInterviewOver: true });
+    });
+  });
+
   it("reports no termination reason when the interview continues", async () => {
     const { deps, llm, interview } = await setupFeedback("text");
     llm.scriptInterviewerTurnStreams([

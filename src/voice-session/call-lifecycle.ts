@@ -154,6 +154,13 @@ export async function completeInterview(
   deps: CallLifecycleDeps,
   event: NormalizedCallEndedEvent,
 ): Promise<boolean> {
+  // A call cut at its hard stop was marked "time-limit" while it ran. The provider
+  // then reports that our end_call tool ended it, which it classifies as
+  // "finished", so keep the mark unless the call really dropped.
+  const alreadyCut =
+    event.endCause === "finished" &&
+    (await deps.interviewRepo.getById(event.interviewId))?.endCause === "time-limit";
+
   const completed = await deps.interviewRepo.updateIfNotCompleted(event.interviewId, {
     status: "completed",
     transcript: event.transcript,
@@ -164,7 +171,9 @@ export async function completeInterview(
       : {}),
     completedAt: event.completedAt ?? deps.now ?? new Date(),
     endedReason: event.endedReason,
-    ...(event.endCause !== undefined ? { endCause: event.endCause } : {}),
+    ...(event.endCause !== undefined
+      ? { endCause: alreadyCut ? "time-limit" : event.endCause }
+      : {}),
     ...(event.endDetail !== undefined ? { endDetail: event.endDetail } : {}),
   });
 

@@ -33,7 +33,7 @@ async function main() {
   }
 
   let recorded = 0;
-  const counts = { finished: 0, interrupted: 0, unknown: 0 };
+  const counts = { finished: 0, interrupted: 0, "time-limit": 0, unknown: 0 };
   for (const interview of data ?? []) {
     const res = await fetch(
       `https://api.elevenlabs.io/v1/convai/conversations/${interview.elevenlabs_conversation_id}`,

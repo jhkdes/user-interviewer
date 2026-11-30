@@ -49,6 +49,12 @@ describe("describeCallEnd", () => {
     );
   });
 
+  it("says a time-limit call reached its time limit", () => {
+    expect(describeCallEnd({ endCause: "time-limit", endDetail: null })).toBe(
+      "the time limit was reached",
+    );
+  });
+
   it("says nothing when the end was not recorded", () => {
     expect(describeCallEnd({ endCause: null, endDetail: null })).toBeNull();
   });
@@ -61,6 +67,13 @@ describe("EndCauseBadge", () => {
     const badge = screen.getByText("Call dropped");
     expect(badge).toBeInTheDocument();
     expect(badge).toHaveAttribute("title", expect.stringContaining("client disconnected"));
+  });
+
+  it("marks a call cut at its time limit, apart from a dropped one", () => {
+    render(<EndCauseBadge interview={{ endCause: "time-limit", endDetail: null }} />);
+
+    expect(screen.getByText("Time limit reached")).toBeInTheDocument();
+    expect(screen.queryByText("Call dropped")).not.toBeInTheDocument();
   });
 
   it("shows nothing for a finished call or one that was not recorded", () => {

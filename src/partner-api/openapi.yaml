@@ -436,7 +436,8 @@ webhooks:
       description: |
         Sent to the partner's registered HTTPS address when any interview in
         one of its studies ends, whether the interviewer wrapped up
-        (`endCause: finished`) or the call dropped (`interrupted`).
+        (`endCause: finished`), the interview reached its hard stop and was
+        ended by UI (`time-limit`), or the call dropped (`interrupted`).
 
         **Verify** `X-UI-Signature` over the raw request bytes before parsing:
         `"sha256=" + hex(HMAC_SHA256(webhookSecret, rawBody))`, compared in
@@ -880,7 +881,14 @@ components:
         status: { type: string, enum: [pending, completed] }
         endCause:
           type: [string, "null"]
-          enum: [finished, interrupted, null]
+          enum: [finished, interrupted, time-limit, null]
+          description: |
+            How the call ended. `finished`: the interviewer wrapped up.
+            `time-limit`: the interview reached its hard stop
+            (`timing.hardStopMinutes`) and UI ended the call, usually partway
+            through the conversation, so the closing question may not have been
+            asked. `interrupted`: the call dropped. Null while pending, and for
+            typed interviews.
         startedAt:
           {
             type: [string, "null"],
@@ -950,8 +958,8 @@ components:
         status: { type: string, enum: [pending, completed] }
         endCause:
           type: [string, "null"]
-          enum: [finished, interrupted, null]
-          description: "`finished`: the interviewer wrapped up. `interrupted`: the call dropped. Null while pending."
+          enum: [finished, interrupted, time-limit, null]
+          description: "`finished`: the interviewer wrapped up. `time-limit`: the interview reached its hard stop and UI ended the call, often mid-conversation. `interrupted`: the call dropped. Null while pending."
         mode: { type: string, enum: [voice, text] }
         startedAt: { type: [string, "null"], format: date-time }
         endedAt: { type: [string, "null"], format: date-time }
@@ -1005,5 +1013,5 @@ components:
         trackingId: { type: string }
         interviewId: { type: string, format: uuid }
         status: { type: string, const: completed }
-        endCause: { type: string, enum: [finished, interrupted] }
+        endCause: { type: string, enum: [finished, interrupted, time-limit] }
         occurredAt: { type: string, format: date-time }

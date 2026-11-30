@@ -158,6 +158,26 @@ interface TurnSideEffects {
   openFloorJustAsked?: boolean;
 }
 
+/**
+ * A voice call cut at its hard stop is recorded as `endCause: "time-limit"` the
+ * moment the turn is decided: the provider's later report only says our
+ * end_call tool was called, which looks the same as a wrap-up (see
+ * call-lifecycle's completeInterview, which keeps this value). Never fatal: the
+ * call must still end if the write fails (for example before migration 0033).
+ */
+async function recordTimeLimit(
+  deps: GenerateTurnDeps,
+  interview: Interview,
+  terminationReason: TerminationReason,
+): Promise<void> {
+  if (terminationReason !== "time-cap" || interview.mode === "text") return;
+  try {
+    await deps.interviewRepo.update(interview.id, { endCause: "time-limit" });
+  } catch (error) {
+    console.error(`Failed to record the time limit for interview ${interview.id}:`, error);
+  }
+}
+
 async function persistTurnSideEffects(
   deps: GenerateTurnDeps,
   interviewId: string,
@@ -218,6 +238,7 @@ export async function generateTurn(
         );
 
   await persistTurnSideEffects(deps, input.interviewId, now, result);
+  await recordTimeLimit(deps, interview, result.terminationReason);
 
   const utterance = limitsToOneQuestion(study, interview)
     ? limitToOneQuestion(result.utterance)
@@ -283,6 +304,7 @@ export async function* generateTurnStreaming(
   }
 
   await persistTurnSideEffects(deps, input.interviewId, now, final);
+  await recordTimeLimit(deps, interview, final.terminationReason);
 
   yield {
     type: "done",
