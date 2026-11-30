@@ -44,10 +44,19 @@ vi.mock("../live-call", () => ({
     onEnded,
   }: {
     interviewId: string;
-    onEnded: (info?: { participantTurns: number; reason: string }) => void;
+    onEnded: (info?: {
+      participantTurns: number;
+      reason: string;
+      timeLimitReached?: boolean;
+    }) => void;
   }) => (
     <div>
       <p>Voice call {interviewId}</p>
+      <button
+        onClick={() => onEnded({ participantTurns: 3, reason: "agent", timeLimitReached: true })}
+      >
+        Cut at time limit
+      </button>
       <button onClick={() => onEnded({ participantTurns: 4, reason: "error" })}>Drop early</button>
       <button onClick={() => onEnded({ participantTurns: 1, reason: "user" })}>Leave early</button>
       <button onClick={() => onEnded({ participantTurns: 12, reason: "agent" })}>
@@ -105,6 +114,17 @@ describe("a call that ends before there is a full conversation", () => {
     await user.click(screen.getByRole("button", { name: "Leave early" }));
 
     expect(screen.getByText("Your call ended early")).toBeInTheDocument();
+  });
+
+  it("thanks the participant, rather than saying the call ended early, when it was closed at its hard stop", async () => {
+    const user = userEvent.setup();
+    await startCall(user);
+
+    // 3 turns is below the minimum, but the interviewer closed the call on purpose.
+    await user.click(screen.getByRole("button", { name: "Cut at time limit" }));
+
+    expect(screen.getByText("Thank you, you're done!")).toBeInTheDocument();
+    expect(screen.queryByText("Your call ended early")).not.toBeInTheDocument();
   });
 
   it("starts a new interview from the details already given, without asking again", async () => {

@@ -2,6 +2,9 @@ import type { InterviewerTurnStreamEvent, InterviewTurn, LLMProviderAdapter } fr
 import { interpolate } from "./shared-prompt-parts";
 import { buildFeedbackSystemPrompt, type FeedbackPromptContext } from "./feedback-system-prompt";
 import { checkTermination, feedbackHardCapMs, type TerminationReason } from "./termination";
+import { VOICE_TIME_CAP_UTTERANCE } from "./time-limit-phrase";
+
+export { VOICE_TIME_CAP_UTTERANCE };
 
 /**
  * Scripted, not LLM-generated — same rationale as discovery-type's
@@ -56,29 +59,40 @@ const normalize = (text: string): string =>
 export const WRAP_UP_LEAD_MS = 2 * 60_000;
 
 /**
- * Voice only. Appended to the model's reply on the turn the hard stop ends the
- * call, so the participant hears a goodbye and not a question left hanging.
- * Same append-not-substitute approach as TEXT_TIME_CAP_UTTERANCE.
+ * How long before the hard stop a spoken interview gets its heads-up, and the
+ * least time that must remain for it: a heads-up in the last seconds would only
+ * be followed by the goodbye.
  */
-export const VOICE_TIME_CAP_UTTERANCE =
-  "We're out of time, so we'll wrap up here. Thank you so much for your time!";
+export const CHECK_IN_LEAD_MS = 3 * 60_000;
+const CHECK_IN_MIN_REMAINING_MS = 30_000;
 
-/** What the time cap appends to the model's last reply on this channel. */
-const timeCapUtterance = (channel: "voice" | "text"): string =>
-  channel === "text" ? TEXT_TIME_CAP_UTTERANCE : VOICE_TIME_CAP_UTTERANCE;
+/**
+ * Scripted, not LLM-generated, for the reason TIME_CHECK_UTTERANCE is in the
+ * discovery agent: the model has no clock and does not reliably notice the time
+ * on its own. Voice only (a typed chat shows its countdown). It replaces that
+ * turn's reply and asks something, so the participant answers it; the model
+ * then spends what is left on what they chose.
+ */
+export const CHECK_IN_UTTERANCE =
+  "Just a heads-up: we're running low on time. Is there anything you'd most like to make sure we cover before we wrap up?";
+
+const CHECK_IN_FRAGMENTS = ["running low on time", "make sure we cover"];
+
+const mentionsAll = (text: string, fragments: string[]): boolean =>
+  fragments.every((fragment) => text.includes(fragment));
 
 /**
  * Text channel only. Appended to the model's reply on the turn the time cap
  * ends the interview, so a written chat doesn't just stop after a reply that
  * may look like an unanswered question. Same append-not-substitute approach
  * as OPEN_FLOOR_UTTERANCE, so the streaming and non-streaming paths behave
- * identically. Voice interviews are unaffected.
+ * identically. A spoken interview's hard stop is handled before the model is called.
  */
 export const TEXT_TIME_CAP_UTTERANCE =
   "We're out of time, so we'll wrap up here. Thank you for your feedback!";
 
 export interface FeedbackAgentTurnInput {
-  context: Omit<FeedbackPromptContext, "isClosingTurn" | "timeUp" | "wrapUp">;
+  context: Omit<FeedbackPromptContext, "isClosingTurn" | "timeUp" | "wrapUp" | "checkInReply">;
   conversationHistory: InterviewTurn[];
   interviewStartedAt: Date;
   /** The study's own closing question (Study.closingQuestion); omit or null for the standard one. */
@@ -98,6 +112,8 @@ export interface FeedbackAgentTurnOutput {
   terminationReason: TerminationReason;
   /** True exactly on the turn OPEN_FLOOR_UTTERANCE was appended. */
   openFloorJustAsked: boolean;
+  /** Set (true) exactly on the turn CHECK_IN_UTTERANCE was returned; the caller records it as `timeCheckAskedAt`. */
+  timeCheckJustAsked?: boolean;
 }
 
 const channelOf = (input: FeedbackAgentTurnInput): "voice" | "text" =>
@@ -137,6 +153,13 @@ function lastInterviewerUtteranceMatches(
   return false;
 }
 
+function lastInterviewerUtteranceMatchesAll(
+  history: InterviewTurn[],
+  fragments: string[],
+): boolean {
+  return lastInterviewerUtteranceMatches(history, (text) => mentionsAll(text, fragments));
+}
+
 /**
  * Drives one turn of a live feedback-type session — see FEEDBACK_STUDY_TYPE.md
  * for the full design. Deliberately a separate, parallel class to
@@ -164,7 +187,53 @@ export class FeedbackAgent {
     if (closingAsked) return false;
     const elapsed = this.elapsedMs(input, now);
     const cap = this.hardCapFor(input, channelOf(input));
-    return elapsed < cap && elapsed >= cap - WRAP_UP_LEAD_MS;
+    return elapsed < cap && elapsed >= cap - Math.min(WRAP_UP_LEAD_MS, cap / 2);
+  }
+
+  /**
+   * The turns a spoken interview answers without the model: the goodbye once the
+   * hard stop has passed (so a question the model had in mind is never followed
+   * by it), and the heads-up a few minutes before. `null` means call the model.
+   */
+  private resolveScriptedVoiceTurn(
+    input: FeedbackAgentTurnInput,
+    now: Date,
+    history: InterviewTurn[],
+    closingAsked: boolean,
+  ): FeedbackAgentTurnOutput | null {
+    if (channelOf(input) !== "voice") return null;
+    const elapsed = this.elapsedMs(input, now);
+    const cap = this.hardCapFor(input, "voice");
+
+    if (elapsed >= cap) {
+      return {
+        utterance: VOICE_TIME_CAP_UTTERANCE,
+        isInterviewOver: true,
+        terminationReason: "time-cap",
+        openFloorJustAsked: false,
+      };
+    }
+
+    const spokenBefore = history.some(
+      (turn) => turn.speaker === "interviewer" && mentionsAll(turn.text, CHECK_IN_FRAGMENTS),
+    );
+    const participantHasSpoken = history.some((turn) => turn.speaker === "participant");
+    if (
+      !closingAsked &&
+      !spokenBefore &&
+      participantHasSpoken &&
+      elapsed >= cap - Math.min(CHECK_IN_LEAD_MS, cap / 2) &&
+      cap - elapsed >= CHECK_IN_MIN_REMAINING_MS
+    ) {
+      return {
+        utterance: CHECK_IN_UTTERANCE,
+        isInterviewOver: false,
+        terminationReason: null,
+        openFloorJustAsked: false,
+        timeCheckJustAsked: true,
+      };
+    }
+    return null;
   }
 
   private elapsedMs(input: FeedbackAgentTurnInput, now: Date): number {
@@ -208,7 +277,9 @@ export class FeedbackAgent {
     if (timeCapReason !== null) {
       return {
         utterance:
-          timeCapReason === "time-cap" ? `${utterance} ${timeCapUtterance(channel)}` : utterance,
+          timeCapReason === "time-cap" && channel === "text"
+            ? `${utterance} ${TEXT_TIME_CAP_UTTERANCE}`
+            : utterance,
         isInterviewOver: true,
         terminationReason: timeCapReason,
         openFloorJustAsked: false,
@@ -261,11 +332,15 @@ export class FeedbackAgent {
     const openFloorAsked = wasUtteranceSpoken(history, matches);
     const isClosingTurn = openFloorAsked && lastInterviewerUtteranceMatches(history, matches);
 
+    const scripted = this.resolveScriptedVoiceTurn(input, now, history, openFloorAsked);
+    if (scripted) return scripted;
+
     const systemPrompt = buildFeedbackSystemPrompt({
       ...input.context,
       isClosingTurn,
       timeUp: this.isTimeUp(input, now),
       wrapUp: this.shouldWrapUp(input, now, openFloorAsked),
+      checkInReply: lastInterviewerUtteranceMatchesAll(history, CHECK_IN_FRAGMENTS),
       hasCustomClosingQuestion: closing.isCustom,
     });
     const llmOutput = await this.llm.generateInterviewerTurn({
@@ -309,11 +384,19 @@ export class FeedbackAgent {
     const openFloorAsked = wasUtteranceSpoken(history, matches);
     const isClosingTurn = openFloorAsked && lastInterviewerUtteranceMatches(history, matches);
 
+    const scripted = this.resolveScriptedVoiceTurn(input, now, history, openFloorAsked);
+    if (scripted) {
+      yield { type: "text-delta", text: scripted.utterance };
+      yield { type: "done", result: scripted };
+      return;
+    }
+
     const systemPrompt = buildFeedbackSystemPrompt({
       ...input.context,
       isClosingTurn,
       timeUp: this.isTimeUp(input, now),
       wrapUp: this.shouldWrapUp(input, now, openFloorAsked),
+      checkInReply: lastInterviewerUtteranceMatchesAll(history, CHECK_IN_FRAGMENTS),
       hasCustomClosingQuestion: closing.isCustom,
     });
 
@@ -347,8 +430,8 @@ export class FeedbackAgent {
     if (result.openFloorJustAsked) {
       yield { type: "text-delta", text: ` ${closing.utterance}` };
     }
-    if (result.terminationReason === "time-cap") {
-      yield { type: "text-delta", text: ` ${timeCapUtterance(channel)}` };
+    if (channel === "text" && result.terminationReason === "time-cap") {
+      yield { type: "text-delta", text: ` ${TEXT_TIME_CAP_UTTERANCE}` };
     }
 
     yield { type: "done", result };

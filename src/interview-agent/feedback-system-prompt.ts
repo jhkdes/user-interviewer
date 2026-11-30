@@ -44,7 +44,8 @@ export interface FeedbackPromptContext {
    * The time cap has already passed when this turn is generated. Drives
    * TIME_UP_GUIDANCE so the model's reply doesn't end on a question right
    * before the system appends its fixed closing line (see feedback-agent.ts's
-   * TEXT_TIME_CAP_UTTERANCE and VOICE_TIME_CAP_UTTERANCE).
+   * TEXT_TIME_CAP_UTTERANCE). Typed chats only: a spoken interview that has
+   * passed its cap never reaches the model.
    */
   timeUp?: boolean;
   /**
@@ -53,6 +54,12 @@ export interface FeedbackPromptContext {
    * left on the list and go to the closing question now.
    */
   wrapUp?: boolean;
+  /**
+   * The interviewer's last line was the scripted time check (FeedbackAgent's
+   * CHECK_IN_UTTERANCE), so the participant's message answers "what do you most
+   * want to cover?". Drives CHECK_IN_REPLY_GUIDANCE.
+   */
+  checkInReply?: boolean;
   /**
    * True when the study words its own closing question (Study.closingQuestion).
    * The standard prompt text names the standard question ("anything else on
@@ -83,8 +90,8 @@ Everything above that mentions a call, speaking, or hearing applies to a written
 - If the participant says they need to go or want to stop, honour it straight away with a short, friendly goodbye. Don't ask another question or try to keep them.`;
 
 /**
- * Prepended, same positioning rationale as CLOSING_GUIDANCE. Used when the time
- * cap has already passed: the system appends its own fixed "we're out of time"
+ * Prepended, same positioning rationale as CLOSING_GUIDANCE. Used in a typed chat
+ * when the time cap has already passed: the system appends its own fixed "we're out of time"
  * line after whatever the model says, so the model's part must be a brief
  * acknowledgment with no question.
  */
@@ -103,6 +110,14 @@ The time for this feedback session has run out. Do not ask another question, how
  */
 const WRAP_UP_GUIDANCE = `## Time is almost up
 There are only a couple of minutes left. Do not start a new topic or ask for another story or example, even if items on your list are still uncovered. Reply with a brief, natural acknowledgment of what the participant just said, with no question, and set shouldEndInterview: true on this turn. The system then asks the closing question straight after your reply.
+
+---
+
+`;
+
+/** Prepended, same rationale. The turn after the scripted heads-up: the participant has just said what matters most to them. */
+const CHECK_IN_REPLY_GUIDANCE = `## Time is running low
+You just told the participant time is running low and asked what they most want to make sure you cover. Their message is the answer. Respond to it briefly and spend the time that is left on what they said, not on the rest of your list. Once that is covered, set shouldEndInterview: true on that turn; the system then asks the closing question.
 
 ---
 
@@ -160,12 +175,19 @@ export function buildFeedbackSystemPrompt(context: FeedbackPromptContext): strin
     channel = "voice",
     timeUp = false,
     wrapUp = false,
+    checkInReply = false,
     hasCustomClosingQuestion = false,
     promptIsRendered = false,
   } = context;
   const isText = channel === "text";
   const closingGuidance =
-    (timeUp ? TIME_UP_GUIDANCE : wrapUp ? WRAP_UP_GUIDANCE : "") +
+    (timeUp
+      ? TIME_UP_GUIDANCE
+      : wrapUp
+        ? WRAP_UP_GUIDANCE
+        : checkInReply
+          ? CHECK_IN_REPLY_GUIDANCE
+          : "") +
     (isClosingTurn
       ? hasCustomClosingQuestion
         ? CLOSING_GUIDANCE.replace(
