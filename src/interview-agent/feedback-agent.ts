@@ -70,13 +70,13 @@ const CHECK_IN_MIN_REMAINING_MS = 30_000;
  * Scripted, not LLM-generated, for the reason TIME_CHECK_UTTERANCE is in the
  * discovery agent: the model has no clock and does not reliably notice the time
  * on its own. Voice only (a typed chat shows its countdown). It replaces that
- * turn's reply and asks something, so the participant answers it; the model
- * then spends what is left on what they chose.
+ * turn's reply and only asks for a nod, so it never competes with the closing
+ * question; the model carries on with the interview after it.
  */
 export const CHECK_IN_UTTERANCE =
-  "Just a heads-up: we're running low on time. Is there anything you'd most like to make sure we cover before we wrap up?";
+  "Just a heads-up: we have about three minutes left, so I'll ask one or two more things. Does that sound good?";
 
-const CHECK_IN_FRAGMENTS = ["running low on time", "make sure we cover"];
+const CHECK_IN_FRAGMENTS = ["minutes left", "one or two more things"];
 
 const mentionsAll = (text: string, fragments: string[]): boolean =>
   fragments.every((fragment) => text.includes(fragment));

@@ -16,7 +16,7 @@ describe("isTimeLimitGoodbye", () => {
     expect(isTimeLimitGoodbye("Tell me more about that moment.")).toBe(false);
     expect(
       isTimeLimitGoodbye(
-        "Just a heads-up: we're running low on time. Is there anything you'd most like to make sure we cover before we wrap up?",
+        "Just a heads-up: we have about three minutes left, so I'll ask one or two more things. Does that sound good?",
       ),
     ).toBe(false);
   });

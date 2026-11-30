@@ -614,7 +614,7 @@ describe("FeedbackAgent heads-up before the hard stop", () => {
     expect((await run(60_000, { hardCapMs })).result.utterance).toBe(CHECK_IN_UTTERANCE);
   });
 
-  it("tells the model, on the turn after it, to spend the time left on what the participant chose", async () => {
+  it("tells the model, on the turn after it, to carry on with one question and not to wrap up yet", async () => {
     const { llm } = await run(cap - 150_000, { history: asked });
     expect(
       llm.calls.generateInterviewerTurn[0].systemPrompt.indexOf("## Time is running low"),

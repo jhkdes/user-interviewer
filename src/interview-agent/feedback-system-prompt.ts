@@ -56,8 +56,8 @@ export interface FeedbackPromptContext {
   wrapUp?: boolean;
   /**
    * The interviewer's last line was the scripted time check (FeedbackAgent's
-   * CHECK_IN_UTTERANCE), so the participant's message answers "what do you most
-   * want to cover?". Drives CHECK_IN_REPLY_GUIDANCE.
+   * CHECK_IN_UTTERANCE), so the participant's message answers "does that sound
+   * good?". Drives CHECK_IN_REPLY_GUIDANCE.
    */
   checkInReply?: boolean;
   /**
@@ -115,9 +115,9 @@ There are only a couple of minutes left. Do not start a new topic or ask for ano
 
 `;
 
-/** Prepended, same rationale. The turn after the scripted heads-up: the participant has just said what matters most to them. */
+/** Prepended, same rationale. The turn after the scripted heads-up: the participant has just replied to "about three minutes left, does that sound good?". */
 const CHECK_IN_REPLY_GUIDANCE = `## Time is running low
-You just told the participant time is running low and asked what they most want to make sure you cover. Their message is the answer. Respond to it briefly and spend the time that is left on what they said, not on the rest of your list. Once that is covered, set shouldEndInterview: true on that turn; the system then asks the closing question.
+You just told the participant there are about three minutes left and that you'll ask one or two more things; their message is their reply to that. Do not repeat the time notice or ask again whether that is fine, and do not ask a wrap-up question such as "anything else?" — the system asks that later. Acknowledge them in a few words, then carry on with the most important thing still uncovered, one question only. If they raised something they want to cover, ask about that.
 
 ---
 
