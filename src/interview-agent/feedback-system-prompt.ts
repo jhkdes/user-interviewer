@@ -41,12 +41,18 @@ export interface FeedbackPromptContext {
    */
   channel?: "voice" | "text";
   /**
-   * Text channel only: the time cap has already passed when this turn is
-   * generated. Drives TEXT_TIME_UP_GUIDANCE so the model's reply doesn't end
-   * on a question right before the system appends its fixed closing line
-   * (see feedback-agent.ts's TEXT_TIME_CAP_UTTERANCE).
+   * The time cap has already passed when this turn is generated. Drives
+   * TIME_UP_GUIDANCE so the model's reply doesn't end on a question right
+   * before the system appends its fixed closing line (see feedback-agent.ts's
+   * TEXT_TIME_CAP_UTTERANCE and VOICE_TIME_CAP_UTTERANCE).
    */
   timeUp?: boolean;
+  /**
+   * The cap is close (see FeedbackAgent's WRAP_UP_LEAD_MS) and the closing
+   * question has not been asked yet. Drives WRAP_UP_GUIDANCE: skip whatever is
+   * left on the list and go to the closing question now.
+   */
+  wrapUp?: boolean;
   /**
    * True when the study words its own closing question (Study.closingQuestion).
    * The standard prompt text names the standard question ("anything else on
@@ -77,13 +83,26 @@ Everything above that mentions a call, speaking, or hearing applies to a written
 - If the participant says they need to go or want to stop, honour it straight away with a short, friendly goodbye. Don't ask another question or try to keep them.`;
 
 /**
- * Prepended, same positioning rationale as CLOSING_GUIDANCE. Used only on the
- * text channel when the time cap has already passed: the system appends its
- * own fixed "we're out of time" line after whatever the model says, so the
- * model's part must be a brief acknowledgment with no question.
+ * Prepended, same positioning rationale as CLOSING_GUIDANCE. Used when the time
+ * cap has already passed: the system appends its own fixed "we're out of time"
+ * line after whatever the model says, so the model's part must be a brief
+ * acknowledgment with no question.
  */
-const TEXT_TIME_UP_GUIDANCE = `## Time is up
-The time for this feedback chat has run out. Do not ask another question, however interesting the participant's last message was, and do not say goodbye — the system adds the closing line right after your message. Reply with a single short acknowledgment of what they just said (for example "Thanks, that's helpful to know.").
+const TIME_UP_GUIDANCE = `## Time is up
+The time for this feedback session has run out. Do not ask another question, however interesting the participant's last message was, and do not say goodbye — the system adds the closing line right after your message. Reply with a single short acknowledgment of what they just said (for example "Thanks, that's helpful to know.").
+
+---
+
+`;
+
+/**
+ * Prepended, same rationale. Used in the last couple of minutes before the cap,
+ * so the closing question is asked while there is still time to hear the answer
+ * — a participant with long answers would otherwise be cut off mid-question.
+ * The model has no clock of its own, so the system has to say when.
+ */
+const WRAP_UP_GUIDANCE = `## Time is almost up
+There are only a couple of minutes left. Do not start a new topic or ask for another story or example, even if items on your list are still uncovered. Reply with a brief, natural acknowledgment of what the participant just said, with no question, and set shouldEndInterview: true on this turn. The system then asks the closing question straight after your reply.
 
 ---
 
@@ -140,12 +159,13 @@ export function buildFeedbackSystemPrompt(context: FeedbackPromptContext): strin
     isClosingTurn,
     channel = "voice",
     timeUp = false,
+    wrapUp = false,
     hasCustomClosingQuestion = false,
     promptIsRendered = false,
   } = context;
   const isText = channel === "text";
   const closingGuidance =
-    (isText && timeUp ? TEXT_TIME_UP_GUIDANCE : "") +
+    (timeUp ? TIME_UP_GUIDANCE : wrapUp ? WRAP_UP_GUIDANCE : "") +
     (isClosingTurn
       ? hasCustomClosingQuestion
         ? CLOSING_GUIDANCE.replace(

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { FakeLLMProvider } from "@/llm";
-import { FeedbackAgent, OPEN_FLOOR_UTTERANCE, TEXT_TIME_CAP_UTTERANCE } from "../feedback-agent";
+import {
+  FeedbackAgent,
+  OPEN_FLOOR_UTTERANCE,
+  TEXT_TIME_CAP_UTTERANCE,
+  VOICE_TIME_CAP_UTTERANCE,
+  WRAP_UP_LEAD_MS,
+} from "../feedback-agent";
 import { FEEDBACK_HARD_CAP_MS, FEEDBACK_TEXT_HARD_CAP_MS } from "../termination";
 
 const context = {
@@ -191,8 +197,9 @@ describe("FeedbackAgent.generateNextTurn", () => {
 
     expect(result.isInterviewOver).toBe(true);
     expect(result.terminationReason).toBe("time-cap");
-    // The hard cap wins outright — it doesn't get the open-floor append treatment.
-    expect(result.utterance).toBe("One more thing...");
+    // The hard cap wins outright — it doesn't get the open-floor append treatment,
+    // and a spoken call ends on a goodbye, not on the model's unanswered question.
+    expect(result.utterance).toBe(`One more thing... ${VOICE_TIME_CAP_UTTERANCE}`);
   });
 
   it("prioritizes the hard cap over the open-floor append when both would apply on the same turn", async () => {
@@ -211,7 +218,7 @@ describe("FeedbackAgent.generateNextTurn", () => {
 
     expect(result.isInterviewOver).toBe(true);
     expect(result.terminationReason).toBe("time-cap");
-    expect(result.utterance).toBe("I think we've covered everything.");
+    expect(result.utterance).toBe(`I think we've covered everything. ${VOICE_TIME_CAP_UTTERANCE}`);
     expect(result.openFloorJustAsked).toBe(false);
   });
 
@@ -314,11 +321,13 @@ describe("FeedbackAgent.generateNextTurnStreaming", () => {
     expect(done).toMatchObject({
       type: "done",
       result: {
-        utterance: "One more thing...",
+        utterance: `One more thing... ${VOICE_TIME_CAP_UTTERANCE}`,
         isInterviewOver: true,
         terminationReason: "time-cap",
       },
     });
+    const deltas = events.flatMap((e) => (e.type === "text-delta" ? [e.text] : []));
+    expect(deltas.join("")).toBe(`One more thing... ${VOICE_TIME_CAP_UTTERANCE}`);
   });
 });
 
@@ -472,7 +481,7 @@ describe("FeedbackAgent text channel", () => {
     expect(await run(0)).toMatchObject({ isInterviewOver: true, terminationReason: "time-cap" });
   });
 
-  it("leaves voice behaviour on the time cap unchanged, at the spoken limit", async () => {
+  it("ends a spoken call with the fixed goodbye at the spoken limit", async () => {
     const llm = new FakeLLMProvider();
     llm.scriptInterviewerTurns([{ utterance: "One more thing...", shouldEndInterview: false }]);
 
@@ -484,11 +493,84 @@ describe("FeedbackAgent text channel", () => {
     });
 
     expect(result).toMatchObject({
-      utterance: "One more thing...",
+      utterance: `One more thing... ${VOICE_TIME_CAP_UTTERANCE}`,
       isInterviewOver: true,
       terminationReason: "time-cap",
     });
-    expect(llm.calls.generateInterviewerTurn[0].systemPrompt).not.toContain("## Time is up");
+    expect(llm.calls.generateInterviewerTurn[0].systemPrompt).toContain("## Time is up");
+  });
+});
+
+describe("FeedbackAgent wrap-up window", () => {
+  const history = [{ speaker: "participant" as const, text: "It was fine." }];
+  const promptAt = async (
+    elapsedMs: number,
+    opts: {
+      hardCapMs?: number;
+      history?: { speaker: "participant" | "interviewer"; text: string }[];
+      channel?: "voice" | "text";
+    } = {},
+  ) => {
+    const llm = new FakeLLMProvider();
+    llm.scriptInterviewerTurns([{ utterance: "Thanks.", shouldEndInterview: false }]);
+    await new FeedbackAgent(llm).generateNextTurn({
+      context: { ...context, channel: opts.channel ?? "voice" },
+      hardCapMs: opts.hardCapMs,
+      conversationHistory: opts.history ?? history,
+      interviewStartedAt: START,
+      now: new Date(START.getTime() + elapsedMs),
+    });
+    return llm.calls.generateInterviewerTurn[0].systemPrompt;
+  };
+
+  it("tells the model to go to the closing question in the last two minutes, not before", async () => {
+    const start = FEEDBACK_HARD_CAP_MS - WRAP_UP_LEAD_MS;
+    expect(await promptAt(start - 1)).not.toContain("## Time is almost up");
+    const inWindow = await promptAt(start);
+    expect(inWindow.indexOf("## Time is almost up")).toBe(0);
+    expect(inWindow).toContain("shouldEndInterview: true");
+  });
+
+  it("follows the study's own hard stop", async () => {
+    const hardCapMs = 10 * 60_000;
+    expect(await promptAt(8 * 60_000 - 1, { hardCapMs })).not.toContain("## Time is almost up");
+    expect(await promptAt(8 * 60_000, { hardCapMs })).toContain("## Time is almost up");
+  });
+
+  it("gives way to the time-is-up guidance once the cap has passed", async () => {
+    const prompt = await promptAt(FEEDBACK_HARD_CAP_MS);
+    expect(prompt).toContain("## Time is up");
+    expect(prompt).not.toContain("## Time is almost up");
+  });
+
+  it("stays quiet once the closing question has been asked", async () => {
+    const asked = [
+      { speaker: "interviewer" as const, text: OPEN_FLOOR_UTTERANCE },
+      { speaker: "participant" as const, text: "Nothing else." },
+    ];
+    const prompt = await promptAt(FEEDBACK_HARD_CAP_MS - 30_000, { history: asked });
+    expect(prompt).not.toContain("## Time is almost up");
+  });
+
+  it("does not end the call by itself — only the model's signal brings the closing question", async () => {
+    const llm = new FakeLLMProvider();
+    llm.scriptInterviewerTurns([{ utterance: "Thanks, that helps.", shouldEndInterview: true }]);
+    const result = await new FeedbackAgent(llm).generateNextTurn({
+      context,
+      conversationHistory: history,
+      interviewStartedAt: START,
+      now: new Date(START.getTime() + FEEDBACK_HARD_CAP_MS - 60_000),
+    });
+    expect(result).toMatchObject({ isInterviewOver: false, openFloorJustAsked: true });
+  });
+
+  it("applies to a typed chat too, against its longer cap", async () => {
+    expect(
+      await promptAt(FEEDBACK_TEXT_HARD_CAP_MS - WRAP_UP_LEAD_MS, { channel: "text" }),
+    ).toContain("## Time is almost up");
+    expect(await promptAt(FEEDBACK_HARD_CAP_MS - 60_000, { channel: "text" })).not.toContain(
+      "## Time is almost up",
+    );
   });
 });
 
