@@ -1,5 +1,6 @@
 -- How a voice call ended, so dropped calls can be counted and diagnosed.
 --
+-- (0033 later added 'time-limit'.)
 -- end_cause:  'finished'    the interviewer wrapped the interview up itself
 --             'interrupted' the call ended some other way (lost connection,
 --                           long silence, the participant left, a provider error)

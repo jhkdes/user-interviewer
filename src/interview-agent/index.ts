@@ -35,6 +35,7 @@ export {
   FeedbackAgent,
   OPEN_FLOOR_UTTERANCE,
   TEXT_TIME_CAP_UTTERANCE,
+  VOICE_TIME_CAP_UTTERANCE,
   type FeedbackAgentStreamEvent,
   type FeedbackAgentTurnInput,
   type FeedbackAgentTurnOutput,

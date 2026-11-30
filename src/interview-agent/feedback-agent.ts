@@ -49,6 +49,25 @@ const normalize = (text: string): string =>
     .trim();
 
 /**
+ * How long before the hard stop the model is told to go straight to the closing
+ * question. A spoken answer can run two or three minutes, so this leaves room
+ * for the closing question and its answer before the call is cut.
+ */
+export const WRAP_UP_LEAD_MS = 2 * 60_000;
+
+/**
+ * Voice only. Appended to the model's reply on the turn the hard stop ends the
+ * call, so the participant hears a goodbye and not a question left hanging.
+ * Same append-not-substitute approach as TEXT_TIME_CAP_UTTERANCE.
+ */
+export const VOICE_TIME_CAP_UTTERANCE =
+  "We're out of time, so we'll wrap up here. Thank you so much for your time!";
+
+/** What the time cap appends to the model's last reply on this channel. */
+const timeCapUtterance = (channel: "voice" | "text"): string =>
+  channel === "text" ? TEXT_TIME_CAP_UTTERANCE : VOICE_TIME_CAP_UTTERANCE;
+
+/**
  * Text channel only. Appended to the model's reply on the turn the time cap
  * ends the interview, so a written chat doesn't just stop after a reply that
  * may look like an unanswered question. Same append-not-substitute approach
@@ -59,7 +78,7 @@ export const TEXT_TIME_CAP_UTTERANCE =
   "We're out of time, so we'll wrap up here. Thank you for your feedback!";
 
 export interface FeedbackAgentTurnInput {
-  context: Omit<FeedbackPromptContext, "isClosingTurn" | "timeUp">;
+  context: Omit<FeedbackPromptContext, "isClosingTurn" | "timeUp" | "wrapUp">;
   conversationHistory: InterviewTurn[];
   interviewStartedAt: Date;
   /** The study's own closing question (Study.closingQuestion); omit or null for the standard one. */
@@ -135,12 +154,21 @@ function lastInterviewerUtteranceMatches(
 export class FeedbackAgent {
   constructor(private readonly llm: LLMProviderAdapter) {}
 
-  /** Text channel only: true once the hard cap has already passed when the turn starts — see FeedbackPromptContext.timeUp. */
+  /** True once the hard cap has already passed when the turn starts — see FeedbackPromptContext.timeUp. */
   private isTimeUp(input: FeedbackAgentTurnInput, now: Date): boolean {
-    return (
-      input.context.channel === "text" &&
-      now.getTime() - input.interviewStartedAt.getTime() >= feedbackHardCapMs("text")
-    );
+    return this.elapsedMs(input, now) >= this.hardCapFor(input, channelOf(input));
+  }
+
+  /** True in the last WRAP_UP_LEAD_MS before the cap, while the closing question is still to be asked — see FeedbackPromptContext.wrapUp. */
+  private shouldWrapUp(input: FeedbackAgentTurnInput, now: Date, closingAsked: boolean): boolean {
+    if (closingAsked) return false;
+    const elapsed = this.elapsedMs(input, now);
+    const cap = this.hardCapFor(input, channelOf(input));
+    return elapsed < cap && elapsed >= cap - WRAP_UP_LEAD_MS;
+  }
+
+  private elapsedMs(input: FeedbackAgentTurnInput, now: Date): number {
+    return now.getTime() - input.interviewStartedAt.getTime();
   }
 
   /** The cap that applies to this turn: a voice call uses the study's own hard stop when it has one. */
@@ -180,9 +208,7 @@ export class FeedbackAgent {
     if (timeCapReason !== null) {
       return {
         utterance:
-          timeCapReason === "time-cap" && channel === "text"
-            ? `${utterance} ${TEXT_TIME_CAP_UTTERANCE}`
-            : utterance,
+          timeCapReason === "time-cap" ? `${utterance} ${timeCapUtterance(channel)}` : utterance,
         isInterviewOver: true,
         terminationReason: timeCapReason,
         openFloorJustAsked: false,
@@ -239,6 +265,7 @@ export class FeedbackAgent {
       ...input.context,
       isClosingTurn,
       timeUp: this.isTimeUp(input, now),
+      wrapUp: this.shouldWrapUp(input, now, openFloorAsked),
       hasCustomClosingQuestion: closing.isCustom,
     });
     const llmOutput = await this.llm.generateInterviewerTurn({
@@ -286,6 +313,7 @@ export class FeedbackAgent {
       ...input.context,
       isClosingTurn,
       timeUp: this.isTimeUp(input, now),
+      wrapUp: this.shouldWrapUp(input, now, openFloorAsked),
       hasCustomClosingQuestion: closing.isCustom,
     });
 
@@ -319,8 +347,8 @@ export class FeedbackAgent {
     if (result.openFloorJustAsked) {
       yield { type: "text-delta", text: ` ${closing.utterance}` };
     }
-    if (channel === "text" && result.terminationReason === "time-cap") {
-      yield { type: "text-delta", text: ` ${TEXT_TIME_CAP_UTTERANCE}` };
+    if (result.terminationReason === "time-cap") {
+      yield { type: "text-delta", text: ` ${timeCapUtterance(channel)}` };
     }
 
     yield { type: "done", result };

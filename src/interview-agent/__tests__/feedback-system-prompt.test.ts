@@ -208,13 +208,22 @@ describe("buildFeedbackSystemPrompt", () => {
         expect(notTimeUp).not.toContain("## Time is up");
       });
 
-      it("ignores timeUp on the voice channel", () => {
+      it("prepends the time-is-up guidance on the voice channel too", () => {
         const voiceTimeUp = buildFeedbackSystemPrompt({
           ...context,
           channel: "voice",
           timeUp: true,
         });
-        expect(voiceTimeUp).toBe(buildFeedbackSystemPrompt(context));
+        expect(voiceTimeUp.indexOf("## Time is up")).toBe(0);
+      });
+
+      it("prepends the wrap-up guidance only when wrapUp is set, and timeUp wins over it", () => {
+        const wrap = buildFeedbackSystemPrompt({ ...context, wrapUp: true });
+        expect(wrap.indexOf("## Time is almost up")).toBe(0);
+        expect(buildFeedbackSystemPrompt(context)).not.toContain("## Time is almost up");
+        const both = buildFeedbackSystemPrompt({ ...context, wrapUp: true, timeUp: true });
+        expect(both).toContain("## Time is up");
+        expect(both).not.toContain("## Time is almost up");
       });
     });
   });

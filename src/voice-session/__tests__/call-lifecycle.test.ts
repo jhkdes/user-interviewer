@@ -77,6 +77,34 @@ describe("completeInterview", () => {
     expect(webhookClient.sent).toHaveLength(1);
   });
 
+  describe("end cause", () => {
+    it("keeps time-limit when the provider reports that our end_call tool ended the call", async () => {
+      const { deps, interview, interviewRepo } = await setup();
+      await interviewRepo.update(interview.id, { endCause: "time-limit" });
+
+      await completeInterview(deps, makeEvent(interview.id, { endCause: "finished" }));
+
+      expect((await interviewRepo.getById(interview.id))?.endCause).toBe("time-limit");
+    });
+
+    it("lets a call that really dropped override time-limit", async () => {
+      const { deps, interview, interviewRepo } = await setup();
+      await interviewRepo.update(interview.id, { endCause: "time-limit" });
+
+      await completeInterview(deps, makeEvent(interview.id, { endCause: "interrupted" }));
+
+      expect((await interviewRepo.getById(interview.id))?.endCause).toBe("interrupted");
+    });
+
+    it("records finished as before when the call was not cut", async () => {
+      const { deps, interview, interviewRepo } = await setup();
+
+      await completeInterview(deps, makeEvent(interview.id, { endCause: "finished" }));
+
+      expect((await interviewRepo.getById(interview.id))?.endCause).toBe("finished");
+    });
+  });
+
   describe("duplicate completion", () => {
     it("ignores a second completion: no transcript rewrite, summary, email, or completion webhook", async () => {
       const { deps, interview, interviewRepo, emailClient, webhookClient, llm } = await setup();

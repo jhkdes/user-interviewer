@@ -10,6 +10,7 @@ export function describeCallEnd(
   interview: Pick<Interview, "endCause" | "endDetail">,
 ): string | null {
   if (interview.endCause === "finished") return "the interviewer wrapped up";
+  if (interview.endCause === "time-limit") return "the time limit was reached";
   if (interview.endCause !== "interrupted") return null;
 
   const detail = interview.endDetail;

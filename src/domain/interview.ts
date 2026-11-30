@@ -52,7 +52,7 @@ export interface Interview {
   deviceType: string | null;
   /** Vapi's raw `endedReason` from the end-of-call-report (e.g. `"assistant-said-end-call-phrase"`, `"silence-timeout"`) — captured as-is, no in-house taxonomy on top. `null` until the call ends. */
   endedReason: string | null;
-  /** How the voice call ended: "finished" (the interviewer wrapped up) or "interrupted" (any other way: lost connection, long silence, the participant left, a provider error). `null` for typed interviews and ones that ended before this was tracked. */
+  /** How the voice call ended: "finished" (the interviewer wrapped up), "time-limit" (the interview reached its hard stop and the app ended the call, often mid-conversation) or "interrupted" (any other way: lost connection, long silence, the participant left, a provider error). `null` for typed interviews and ones that ended before this was tracked. */
   endCause: CallEndCause | null;
   /** The provider's own words about why the call ended, kept for diagnosing an interrupted call. */
   endDetail: CallEndDetail | null;
@@ -101,7 +101,7 @@ export interface InterviewMessage {
   createdAt: Date;
 }
 
-export type CallEndCause = "finished" | "interrupted";
+export type CallEndCause = "finished" | "interrupted" | "time-limit";
 
 export interface CallEndDetail {
   provider: "elevenlabs" | "vapi";
