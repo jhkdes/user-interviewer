@@ -621,6 +621,42 @@ describe("FeedbackAgent heads-up before the hard stop", () => {
     ).toBe(0);
   });
 
+  it("tells the model that a no to the heads-up means a short goodbye, not another question or a recap", async () => {
+    const { llm } = await run(cap - 150_000, { history: asked });
+    const prompt = llm.calls.generateInterviewerTurn[0].systemPrompt;
+    expect(prompt).toContain("if they say no, say they would rather stop");
+    expect(prompt).toContain("participantRequestedEnd: true");
+    expect(prompt).toContain("no recap");
+  });
+
+  it("ends the call when the participant answers the heads-up with a request to stop", async () => {
+    const llm = new FakeLLMProvider();
+    llm.scriptInterviewerTurns([
+      {
+        utterance: "Of course. Thank you so much for your time!",
+        shouldEndInterview: false,
+        participantRequestedEnd: true,
+      },
+    ]);
+
+    const result = await new FeedbackAgent(llm).generateNextTurn({
+      context: { ...context, channel: "voice" },
+      conversationHistory: [
+        { speaker: "participant", text: "It was fine." },
+        { speaker: "interviewer", text: CHECK_IN_UTTERANCE },
+        { speaker: "participant", text: "Uh, no, I think we should wrap up." },
+      ],
+      interviewStartedAt: START,
+      now: new Date(START.getTime() + cap - 150_000),
+    });
+
+    expect(result).toMatchObject({
+      utterance: "Of course. Thank you so much for your time!",
+      isInterviewOver: true,
+      terminationReason: "participant-requested",
+    });
+  });
+
   it("does not repeat that guidance on later turns", async () => {
     const later = [
       ...asked,

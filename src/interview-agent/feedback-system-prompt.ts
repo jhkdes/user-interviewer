@@ -119,6 +119,8 @@ There are only a couple of minutes left. Do not start a new topic or ask for ano
 const CHECK_IN_REPLY_GUIDANCE = `## Time is running low
 You just told the participant there are about three minutes left and that you'll ask one or two more things; their message is their reply to that. Do not repeat the time notice or ask again whether that is fine, and do not ask a wrap-up question such as "anything else?" — the system asks that later. Acknowledge them in a few words, then carry on with the most important thing still uncovered, one question only. If they raised something they want to cover, ask about that.
 
+The exception: if they say no, say they would rather stop, or say they have to go, do not carry on. Set participantRequestedEnd: true and reply with a short, warm thank-you and goodbye only: no question, no recap, no summary of what they shared.
+
 ---
 
 `;
