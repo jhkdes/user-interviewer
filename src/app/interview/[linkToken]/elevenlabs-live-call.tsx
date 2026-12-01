@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Conversation } from "@elevenlabs/client";
 import type { StudyType } from "@/domain";
+import { isTimeLimitGoodbye } from "@/interview-agent/time-limit-phrase";
 import type { CallEndInfo } from "./call-end-info";
 import { CallShell, reportBackgrounded, requestWakeLock, type CallStatus } from "./call-shell";
 import { requestSwitchToText } from "./switch-to-text-client";
@@ -49,6 +50,8 @@ export function ElevenLabsLiveCall({
   const hasStartedSpeakingRef = useRef(false);
   // How many times the participant spoke, to tell a finished interview from one cut short.
   const participantTurnsRef = useRef(0);
+  // Whether the interviewer said the goodbye that closes a call at its hard stop.
+  const timeLimitReachedRef = useRef(false);
   // Set while the participant restarts as a typing interview — see
   // vapi-live-call.tsx.
   const switchingRef = useRef(false);
@@ -124,8 +127,9 @@ export function ElevenLabsLiveCall({
               wakeLockRef.current = lock;
             });
           },
-          onMessage: ({ source }: { source: "user" | "ai" }) => {
+          onMessage: ({ source, message }: { source: "user" | "ai"; message?: string }) => {
             if (source === "user") participantTurnsRef.current += 1;
+            else if (message && isTimeLimitGoodbye(message)) timeLimitReachedRef.current = true;
           },
           onModeChange: ({ mode }: { mode: "speaking" | "listening" }) => {
             if (mode !== "speaking" || hasStartedSpeakingRef.current) return;
@@ -149,7 +153,11 @@ export function ElevenLabsLiveCall({
             if (elapsedIntervalId) clearInterval(elapsedIntervalId);
             if (switchingRef.current) return;
             setStatus("ended");
-            onEnded({ participantTurns: participantTurnsRef.current, reason: details.reason });
+            onEnded({
+              participantTurns: participantTurnsRef.current,
+              reason: details.reason,
+              timeLimitReached: timeLimitReachedRef.current,
+            });
           },
           onError: (message: string) => {
             callActiveRef.current = false;

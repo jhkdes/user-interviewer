@@ -125,7 +125,32 @@ describe("ElevenLabsLiveCall ending", () => {
     });
 
     expect(onEnded).toHaveBeenCalledTimes(1);
-    expect(onEnded).toHaveBeenCalledWith({ participantTurns: 2, reason: "error" });
+    expect(onEnded).toHaveBeenCalledWith({
+      participantTurns: 2,
+      reason: "error",
+      timeLimitReached: false,
+    });
+  });
+
+  it("reports that the hard stop was reached when the interviewer's goodbye was the last thing said", async () => {
+    stubFetch(true);
+    const { onEnded, session } = await renderCall();
+    startInterview(session);
+
+    act(() => {
+      session.options.onMessage?.({ source: "user", message: "A long story about the webinar." });
+      session.options.onMessage?.({
+        source: "ai",
+        message: "We're out of time, so we'll wrap up here. Thank you so much for your time!",
+      });
+      session.options.onDisconnect?.({ reason: "agent" });
+    });
+
+    expect(onEnded).toHaveBeenCalledWith({
+      participantTurns: 1,
+      reason: "agent",
+      timeLimitReached: true,
+    });
   });
 
   it("reports zero turns when the participant never spoke", async () => {
@@ -135,7 +160,11 @@ describe("ElevenLabsLiveCall ending", () => {
 
     act(() => session.options.onDisconnect?.({ reason: "agent" }));
 
-    expect(onEnded).toHaveBeenCalledWith({ participantTurns: 0, reason: "agent" });
+    expect(onEnded).toHaveBeenCalledWith({
+      participantTurns: 0,
+      reason: "agent",
+      timeLimitReached: false,
+    });
   });
 });
 

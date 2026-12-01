@@ -9,6 +9,8 @@ export interface CallEndInfo {
   participantTurns: number;
   /** Who closed the connection, as the voice SDK reports it. */
   reason: "user" | "agent" | "error";
+  /** True when the interviewer's last words were the goodbye said at the hard stop: the call was cut on purpose, so it is not "ended early" however few turns it had. */
+  timeLimitReached?: boolean;
 }
 
 /**
@@ -23,5 +25,6 @@ export function endedEarly(
   info: CallEndInfo,
   minParticipantTurns: number = DEFAULT_MIN_PARTICIPANT_TURNS_FOR_FOLLOW_UP,
 ): boolean {
+  if (info.timeLimitReached) return false;
   return info.participantTurns < minParticipantTurns;
 }
