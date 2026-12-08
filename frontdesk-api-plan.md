@@ -93,19 +93,20 @@ Purely additive, applied by hand before deploying the code that uses it, like ea
 
 PGlite has a single connection, so the per-study lock that keeps `seq` in commit order isn't exercised. It relies on Postgres row locking: the counter upsert holds the row until commit.
 
-## Phase 2: domain and repositories
+## Phase 2: domain and repositories (done)
 
-- `Interview` gains `anonymization: { approvedAt, approvedBy, version, withdrawnAt, publicParticipantId }`. Map it in `rows.ts` and both interview repositories.
-- New `FrontDeskRepository`:
-  - `approve(...)` and `withdraw(...)`
-  - `getStudyHead(studyId)`
-  - `listEvents(studyId, afterSeq, limit)`
-  - `listApproved(studyId, { afterParticipantId, limit, ids })`
-  - `countApproved(studyId)`
-  - `isStudyInKeyScope(keyId, studyId)`
-  - `logAccess(...)`
-- An in-memory implementation and a Supabase one, with a shared contract test. The in-memory interview repository needs a hook so its `delete` and `update` imitate the triggers. Otherwise unit tests would pass on behaviour the real database doesn't have, or the other way round.
-- `listApproved` orders by `public_participant_id collate "C"`. That makes the string order (`P10` before `P2`) independent of the database's locale, as the keyset rule requires.
+- **Domain.** `Interview` has a read-only `anonymization` field: `approvedAt`, `approvedBy`, `version`, `withdrawnAt` and `publicParticipantId`. It isn't part of `InterviewUpdate`, so it can change only through `approve` and `withdraw` or the triggers. The Front Desk API types are in `src/domain/frontdesk-api.ts`.
+- **`FdapiRepository`** (`src/repositories/fdapi-repository.ts`) has these methods:
+  - `transcriptVersion`, `approve` and `withdraw`
+  - `getHeadSeq` and `listEvents`
+  - `listApproved` and `listManifest`, which order by participant ID in plain string order and support `afterParticipantId`, `limit` and `ids`
+  - `countApproved`
+  - `createApiKey`, `listApiKeys`, `grantStudy` and `isStudyInScope`
+  - `takeRateLimitToken` and `logAccess`
+- **Supabase implementation.** It reads only the approval columns and `redacted_transcript` from `interviews`, never names, email addresses or the raw transcript.
+- **In-memory implementation.** It registers hooks on `InMemoryInterviewRepository` that imitate the delete and edit triggers.
+- **Version hash in TypeScript.** `src/frontdesk-api/transcript-version.ts` computes the same value as `fdapi_transcript_version`, and a parity test against PGlite checks this, including escapes, control characters and non-ASCII text. The in-memory repository uses it. The Supabase repository asks the database.
+- **Tests.** The shared contract test (`fdapi-repository.contract.ts`) runs against the in-memory implementation. The Supabase run is an integration test that's skipped without a test database, like the other Supabase repository tests. So the Supabase implementation is type-checked but hasn't been run yet. It will first run against the real database in Phase 5's rollout check, or sooner if a test project is set up.
 
 ## Phase 3: approval in the dashboard
 

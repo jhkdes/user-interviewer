@@ -67,6 +67,11 @@ export interface InterviewRow {
   switched_to_text_at: string | null;
   invitation_id: string | null;
   prompt_snapshot: unknown;
+  anonymization_approved_at: string | null;
+  anonymization_approved_by: string | null;
+  anonymization_version: string | null;
+  anonymization_withdrawn_at: string | null;
+  public_participant_id: string | null;
 }
 
 export interface InterviewMessageRow {

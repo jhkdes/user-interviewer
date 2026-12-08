@@ -7,3 +7,4 @@ export * from "./pm-account";
 export * from "./partner";
 export * from "./partner-invitation";
 export * from "./partner-webhook";
+export * from "./frontdesk-api";

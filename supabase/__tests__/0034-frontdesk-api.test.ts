@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { transcriptVersion } from "@/frontdesk-api/transcript-version";
 
 /**
  * Migration 0034 (Front Desk API) against a real Postgres: every migration in
@@ -168,6 +169,40 @@ describe("fdapi_transcript_version", () => {
 
   it("returns null for null", async () => {
     expect(await versionOf(null)).toBeNull();
+  });
+});
+
+describe("transcriptVersion (TypeScript) matches fdapi_transcript_version (SQL)", () => {
+  const cases: [string, Turn[]][] = [
+    ["the sample transcript", REDACTED],
+    ["an empty transcript", []],
+    [
+      "quotes, backslashes and JSON escapes",
+      [
+        { speaker: "participant", text: 'She said "no" \\ then\nleft.\tTabs\r\nand \b\f too' },
+        { speaker: "interviewer", text: "Control \u0001\u001f and DEL \u007f" },
+      ],
+    ],
+    [
+      "non-ASCII text",
+      [
+        { speaker: "participant", text: "Café — naïve 日本語 😀   line separator" },
+        { speaker: "interviewer", text: "" },
+      ],
+    ],
+  ];
+
+  it.each(cases)("for %s", async (_label, turns) => {
+    expect(transcriptVersion(turns)).toBe(await versionOf(turns));
+  });
+
+  it("for turns with a missing text", async () => {
+    const turns = [{ speaker: "interviewer" }] as unknown as Turn[];
+    expect(transcriptVersion(turns)).toBe(await versionOf(turns));
+  });
+
+  it("for null", async () => {
+    expect(transcriptVersion(null)).toBe(await versionOf(null));
   });
 });
 
