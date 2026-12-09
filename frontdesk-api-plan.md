@@ -171,7 +171,13 @@ The original plan for this phase:
 
 1. Apply migration `0034` by hand, first to the shared database.
 2. Deploy the code. Existing behaviour is unchanged until someone approves a transcript.
-3. Add a key script, following how partner keys are issued: it creates a key, prints the key once, stores its hash, and links it to the chosen studies.
+3. Add a key script, following how partner keys are issued: it creates a key, prints the key once, stores its hash, and links it to the chosen studies. **Done:** `npm run frontdesk:key` (`scripts/frontdesk-key.ts`, logic in `src/frontdesk-api/manage-keys.ts`):
+   - `--create=<name> --studies=<id>,<id>` creates an `fdk_` key scoped to those studies and prints it once. It refuses a bad or taken name, or an unknown study, before creating anything.
+   - `--grant=<name> --studies=...` and `--remove-studies=<name> --studies=...` change a key's scope. A removed study answers `404 study_not_found` from the next request.
+   - `--revoke=<name>` revokes a key (`401` from the next request, in preview and production alike).
+   - `--list` shows every key, its status and its studies.
+   - To replace a key: create a new one, switch Front Desk to it, revoke the old.
+   - The repository gained `listScope`, `removeStudy` and `revokeApiKey`, covered by the contract tests.
 4. Set `FRONTDESK_INTERVIEW_BASE_URL` in the preview and production environment variables.
 5. Approve one interview in a test study. Check `/changes`, `/transcripts`, a withdraw, an edit that withdraws, and a delete that writes `withdrawn`.
 6. Send the key and the OpenAPI file to the Front Desk team.

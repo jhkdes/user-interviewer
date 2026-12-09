@@ -293,6 +293,30 @@ export function runFdapiRepositoryContractTests(make: () => Promise<FdapiContrac
         expect(await f.repo.isStudyInScope(key.id, f.otherStudyId)).toBe(false);
       });
 
+      it("lists and narrows a key's scope", async () => {
+        const f = await make();
+        const key = await f.repo.createApiKey(`scope-${randomUUID()}`, `hash-${randomUUID()}`);
+        await f.repo.grantStudy(key.id, f.studyId);
+        await f.repo.grantStudy(key.id, f.otherStudyId);
+        expect(await f.repo.listScope(key.id)).toEqual([f.studyId, f.otherStudyId].sort());
+
+        await f.repo.removeStudy(key.id, f.otherStudyId);
+        await f.repo.removeStudy(key.id, f.otherStudyId);
+        expect(await f.repo.listScope(key.id)).toEqual([f.studyId]);
+        expect(await f.repo.isStudyInScope(key.id, f.otherStudyId)).toBe(false);
+      });
+
+      it("revokes a key once, keeping the first revocation time", async () => {
+        const f = await make();
+        const key = await f.repo.createApiKey(`revoke-${randomUUID()}`, `hash-${randomUUID()}`);
+        const revoked = await f.repo.revokeApiKey(key.id);
+        expect(revoked?.revokedAt).toBeInstanceOf(Date);
+        const again = await f.repo.revokeApiKey(key.id);
+        expect(again?.revokedAt?.getTime()).toBe(revoked?.revokedAt?.getTime());
+        expect((await f.repo.listApiKeys()).find((k) => k.id === key.id)?.revokedAt).not.toBeNull();
+        expect(await f.repo.revokeApiKey(randomUUID())).toBeNull();
+      });
+
       it("allows a burst of 30 per key, then asks the caller to wait", async () => {
         const f = await make();
         const a = await f.repo.createApiKey(`rate-a-${randomUUID()}`, `hash-a-${randomUUID()}`);

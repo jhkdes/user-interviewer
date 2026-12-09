@@ -212,6 +212,42 @@ export class SupabaseFdapiRepository implements FdapiRepository {
     return data !== null;
   }
 
+  async listScope(keyId: string): Promise<string[]> {
+    const { data, error } = await this.client
+      .from("fdapi_key_studies")
+      .select("study_id")
+      .eq("key_id", keyId)
+      .order("study_id", { ascending: true });
+    if (error) throw new Error(`Failed to list Front Desk API key scope: ${error.message}`);
+    return (data as { study_id: string }[]).map((row) => row.study_id);
+  }
+
+  async removeStudy(keyId: string, studyId: string): Promise<void> {
+    const { error } = await this.client
+      .from("fdapi_key_studies")
+      .delete()
+      .eq("key_id", keyId)
+      .eq("study_id", studyId);
+    if (error) throw new Error(`Failed to remove study from Front Desk API key: ${error.message}`);
+  }
+
+  async revokeApiKey(keyId: string): Promise<FdapiApiKey | null> {
+    // Only an active key gets a revocation time, so revoking twice keeps the first.
+    const { error } = await this.client
+      .from("fdapi_api_keys")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("id", keyId)
+      .is("revoked_at", null);
+    if (error) throw new Error(`Failed to revoke Front Desk API key: ${error.message}`);
+    const { data, error: readError } = await this.client
+      .from("fdapi_api_keys")
+      .select()
+      .eq("id", keyId)
+      .maybeSingle();
+    if (readError) throw new Error(`Failed to read Front Desk API key: ${readError.message}`);
+    return data ? toApiKey(data as ApiKeyRow) : null;
+  }
+
   async takeRateLimitToken(keyId: string): Promise<number> {
     const { data, error } = await this.client.rpc("fdapi_rate_limit_take", { p_key_id: keyId });
     if (error) throw new Error(`Failed to take a rate-limit token: ${error.message}`);

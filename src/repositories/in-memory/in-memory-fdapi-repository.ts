@@ -212,6 +212,21 @@ export class InMemoryFdapiRepository implements FdapiRepository {
     return this.scopes.get(keyId)?.has(studyId) ?? false;
   }
 
+  async listScope(keyId: string): Promise<string[]> {
+    return [...(this.scopes.get(keyId) ?? [])].sort();
+  }
+
+  async removeStudy(keyId: string, studyId: string): Promise<void> {
+    this.scopes.get(keyId)?.delete(studyId);
+  }
+
+  async revokeApiKey(keyId: string): Promise<FdapiApiKey | null> {
+    const key = this.keys.get(keyId);
+    if (!key) return null;
+    key.revokedAt ??= this.now();
+    return { ...key };
+  }
+
   async takeRateLimitToken(keyId: string): Promise<number> {
     const now = this.now().getTime();
     const bucket = this.buckets.get(keyId) ?? { tokens: BURST, refilledAt: now };

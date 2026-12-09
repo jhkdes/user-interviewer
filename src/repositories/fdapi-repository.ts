@@ -65,6 +65,12 @@ export interface FdapiRepository {
   grantStudy(keyId: string, studyId: string): Promise<void>;
   /** Whether the key may read the study. False for an unknown study. */
   isStudyInScope(keyId: string, studyId: string): Promise<boolean>;
+  /** The studies the key may read. */
+  listScope(keyId: string): Promise<string[]>;
+  /** Stops the key reading the study. A no-op if it couldn't. */
+  removeStudy(keyId: string, studyId: string): Promise<void>;
+  /** Revokes the key: it stops working at once. Revoking twice keeps the first time. Null for an unknown key. */
+  revokeApiKey(keyId: string): Promise<FdapiApiKey | null>;
 
   /**
    * Takes one token from the key's rate-limit bucket (burst 30, refilled at 2 a
