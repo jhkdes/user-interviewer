@@ -35,6 +35,21 @@ info:
     `/changes` reports after it on top of what you read. Events may repeat
     something you already loaded, so apply them idempotently.
 
+    **Keeping in sync.**
+
+    1. Read `/transcripts` (all pages). Keep the first page's `cursor` and
+       each transcript's `version`.
+    2. Call `/changes?cursor=<cursor>` and apply each event, oldest first.
+       `approved`: if you hold no copy of the participant, or one with a
+       different version, fetch it with `/transcripts?ids=P3` (or re-read).
+       `withdrawn`: delete the participant and anything derived from it.
+    3. Store the response's `cursor` and repeat from step 2 as often as you
+       like, calling again at once while `hasMore` is true.
+
+    The cursor in step 1 is taken before the transcripts are read, so
+    anything committed while you read appears after it and nothing is missed.
+    To start over, discard everything and begin at step 1.
+
     **Versions.** `version` is a content hash of a transcript's redacted turns
     (speakers and text, in order). The same text always has the same version
     and different text never does, so compare versions only for equality.

@@ -192,7 +192,13 @@ The original plan for this phase:
 6. **The audit log is kept for 90 days.** Older `fdapi_access_log` rows are deleted.
 7. **Study reports are out of scope.** `generate-study-report.ts` and its automatic redaction aren't affected by this work.
 
+## Final API spec (done)
+
+`src/frontdesk-api/openapi.yaml` is the final spec and the single document for the Front Desk team: endpoints, paging, the step-by-step sync procedure, errors and the rate limit. It includes all the follow-ups below, and tests check every response against it. There is no separate prose spec, so nothing can drift from it.
+
 ## Follow-ups for `interviewer-api-requirements.md`
+
+All of these are written into `openapi.yaml`.
 
 - Change the `interviewUrls` example from `https://.../i/<link_token>` to `https://.../interview/<link_token>` (decision 4).
 - Say that `interviewUrls` depends only on `status`, so an expired link is still returned (decision 5).
