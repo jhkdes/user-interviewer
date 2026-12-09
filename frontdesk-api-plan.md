@@ -108,19 +108,21 @@ PGlite has a single connection, so the per-study lock that keeps `seq` in commit
 - **Version hash in TypeScript.** `src/frontdesk-api/transcript-version.ts` computes the same value as `fdapi_transcript_version`, and a parity test against PGlite checks this, including escapes, control characters and non-ASCII text. The in-memory repository uses it. The Supabase repository asks the database.
 - **Tests.** The shared contract test (`fdapi-repository.contract.ts`) runs against the in-memory implementation. The Supabase run is an integration test that's skipped without a test database, like the other Supabase repository tests. So the Supabase implementation is type-checked but hasn't been run yet. It will first run against the real database in Phase 5's rollout check, or sooner if a test project is set up.
 
-## Phase 3: approval in the dashboard
+## Phase 3: approval in the dashboard (done)
 
-- **Review screen** (`export/edit`):
-  - Show the Front Desk status (not approved, approved as `P3`, or withdrawn).
-  - Add an **Approve for Front Desk** button and a **Withdraw** button, both admin-only through `requireAdmin`.
-  - Approve is enabled only when the redacted transcript has been saved. Today the page shows an unsaved automatic redaction when none is saved.
-  - Add a per-turn diff of the original against the redacted text (decision 3). The editor already gets the automatically redacted texts, but not the original.
-- **New routes:**
-  - `POST /api/studies/[id]/interviews/[interviewId]/frontdesk-approval`, body `{ expectedVersion }`.
-  - `DELETE` on the same path, for withdraw.
-  - Both check that the interview belongs to the study and that the caller is an admin.
-- **Interview list:** a small badge with the participant ID and status.
-- **Saving edits** in the existing `PATCH .../redacted-transcript` route needs no code change. The update trigger withdraws approved text when it changes, and the screen then shows "withdrawn, re-approve to publish". Saving identical text keeps the approval, because the hash is unchanged.
+- **Where approval happens.** On the export page (`export/page.tsx`), not the edit page. The export page shows only the *saved* redacted transcript and redirects to the editor when nothing is saved, so the admin approves exactly the text in front of them. The panel (`export/front-desk-panel.tsx`) is `print:hidden`, so it never appears in the printed report.
+- **The panel** shows:
+  - the status: not approved, approved as `P3` with the time, or withdrawn (re-approving keeps the same ID)
+  - **Approve for Front Desk**, behind a `confirm()`. It posts the version of the text on the page, computed server-side. Disabled with the reason when the interview isn't eligible (`approvalBlocker`)
+  - **Withdraw from Front Desk** once approved, behind a `confirm()`
+  - the server's error message, e.g. when the text changed after the page loaded
+  - a collapsed "Changes from the original transcript" section: a word diff (`src/frontdesk-api/word-diff.ts`) of each changed turn (decision 3). The diff is computed on the server (`changed-turns.ts`), so the raw transcript never reaches the browser, only the changed turns. If the turn counts differ, the section is left out.
+- **Routes** in `src/app/api/studies/[id]/interviews/[interviewId]/frontdesk-approval/route.ts`, both admin-only through the new `requireAdminContext` (which also returns the approver's user ID), and both answering 404 for an interview in another study:
+  - `POST`, body `{ expectedVersion }`: `200 { outcome: "approved" | "already-approved", participantId, version }`, `409 { error, version }` if the saved text changed, `422` if not eligible, `400` without `expectedVersion`.
+  - `DELETE`: `200 { outcome: "withdrawn", participantId }` or `200 { outcome: "not-approved" }`.
+- **Interview list:** a badge, "Front Desk · P3" or "Front Desk withdrawn" (`src/app/dashboard/front-desk-badge.tsx`). Never-approved interviews show nothing.
+- **Saving edits** in the existing `PATCH .../redacted-transcript` route needed no code change. The update trigger withdraws approved text when it changes, and the panel then shows it as withdrawn. Saving identical text keeps the approval, because the hash is unchanged.
+- **Tests:** the route (against the in-memory repositories), the panel and badge components, the diff, the status helpers and the turn pairing.
 
 ## Phase 4: the API
 

@@ -1,5 +1,24 @@
 import { NextResponse } from "next/server";
 import { getCurrentPmContext } from "./current-pm-context";
+import type { PmContext } from "./pm-context";
+
+/**
+ * Like `requireAdmin`, but also returns the admin's context, for handlers that
+ * record who acted (for example the Front Desk approval, which stores the
+ * approver's user id).
+ */
+export async function requireAdminContext(): Promise<
+  { ok: true; ctx: PmContext } | { ok: false; response: NextResponse }
+> {
+  const ctx = await getCurrentPmContext();
+  if (!ctx) {
+    return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+  if (ctx.role !== "admin") {
+    return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return { ok: true, ctx };
+}
 
 /**
  * For route handlers that hand out or take away access. The middleware
