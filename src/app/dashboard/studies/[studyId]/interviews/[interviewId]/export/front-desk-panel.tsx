@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ChangedTurn } from "@/frontdesk-api/changed-turns";
+import { unreplacedPeople } from "@/proper-nouns/review";
+import { ProperNounList, useProperNounReview, useProperNouns } from "./proper-noun-list";
 
 export type FrontDeskPanelStatus =
   | { kind: "approved"; participantId: string; approvedAt: string }
@@ -23,6 +25,7 @@ export function FrontDeskPanel({
   savedVersion,
   blocker,
   changedTurns,
+  redactedTexts,
 }: {
   studyId: string;
   interviewId: string;
@@ -30,8 +33,12 @@ export function FrontDeskPanel({
   savedVersion: string;
   blocker: string | null;
   changedTurns: ChangedTurn[] | null;
+  /** The saved redacted turns, to show what each proper noun became. */
+  redactedTexts: string[];
 }) {
   const router = useRouter();
+  const properNouns = useProperNouns(studyId, interviewId);
+  const reviews = useProperNounReview(properNouns, redactedTexts);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const url = `/api/studies/${studyId}/interviews/${interviewId}/frontdesk-approval`;
@@ -49,9 +56,14 @@ export function FrontDeskPanel({
   }
 
   function approve() {
+    const people = reviews ? unreplacedPeople(reviews) : [];
+    const warning =
+      people.length > 0
+        ? `\n\nWarning: these names are not replaced everywhere: ${people.join(", ")}.`
+        : "";
     if (
       !confirm(
-        "Approve this redacted transcript for Front Desk? Site visitors will be able to read quotes from it, attributed only to a participant ID.",
+        `Approve this redacted transcript for Front Desk? Site visitors will be able to read quotes from it, attributed only to a participant ID.${warning}`,
       )
     ) {
       return;
@@ -114,6 +126,10 @@ export function FrontDeskPanel({
         <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">{blocker}</p>
       )}
       {error && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
+
+      <div className="mt-3">
+        <ProperNounList state={properNouns} reviews={reviews} />
+      </div>
 
       {changedTurns && (
         <details className="mt-3 text-sm">

@@ -20,6 +20,7 @@ function renderPanel(props: Partial<ComponentProps<typeof FrontDeskPanel>> = {})
       savedVersion="sha256:abc"
       blocker={null}
       changedTurns={[]}
+      redactedTexts={[]}
       {...props}
     />,
   );
@@ -56,7 +57,36 @@ describe("FrontDeskPanel", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Approve for Front Desk" }));
 
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalledWith(URL, expect.anything());
+  });
+
+  it("lists the proper nouns and warns before approving a person's name left in place", async () => {
+    const fetchSpy = vi.fn(async (url: string) =>
+      url.endsWith("/proper-nouns")
+        ? {
+            ok: true,
+            json: async () => ({
+              nouns: [
+                { text: "Jay", kind: "person" },
+                { text: "Acme", kind: "company" },
+              ],
+              originalTexts: ["Hi Jay.", "I work at Acme."],
+            }),
+          }
+        : { ok: true, json: async () => ({}) },
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const confirmSpy = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmSpy);
+    renderPanel({ redactedTexts: ["Hi Jay.", "I work at [Company]."] });
+
+    expect(await screen.findByText("Jay (not replaced)")).toBeInTheDocument();
+    expect(screen.getByText("[Company]")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Approve for Front Desk" }));
+    expect(confirmSpy).toHaveBeenCalledWith(
+      expect.stringContaining("these names are not replaced everywhere: Jay."),
+    );
   });
 
   it("shows the server's error, e.g. when the text changed", async () => {

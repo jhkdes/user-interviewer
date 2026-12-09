@@ -88,6 +88,35 @@ export const draftPreInterviewQuestionsSchema = {
   additionalProperties: false,
 } as const;
 
+export const properNounsSchema = {
+  type: "object",
+  properties: {
+    properNouns: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          text: {
+            type: "string",
+            description:
+              "The proper noun exactly as spelled in the transcript, including misspellings and lowercase.",
+          },
+          kind: {
+            type: "string",
+            enum: ["person", "company", "product", "other"],
+            description:
+              "person: a person's name. company: a company or other organization. product: a product, service, app or tool. other: any other specific name (place, school, team, project).",
+          },
+        },
+        required: ["text", "kind"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["properNouns"],
+  additionalProperties: false,
+} as const;
+
 export const studyReportSchema = {
   type: "object",
   properties: {

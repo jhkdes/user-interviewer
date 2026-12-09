@@ -1,4 +1,6 @@
 import type {
+  DetectProperNounsInput,
+  DetectProperNounsOutput,
   GenerateDraftPreInterviewQuestionsInput,
   GenerateDraftPreInterviewQuestionsOutput,
   GenerateFeedbackStudyReportInput,
@@ -37,6 +39,7 @@ export class FakeLLMProvider implements LLMProviderAdapter {
     generateStudyReport: GenerateStudyReportInput[];
     generateFeedbackStudyReport: GenerateFeedbackStudyReportInput[];
     draftPreInterviewQuestions: GenerateDraftPreInterviewQuestionsInput[];
+    detectProperNouns: DetectProperNounsInput[];
   } = {
     generateInterviewerTurn: [],
     generateInterviewerTurnStreaming: [],
@@ -45,6 +48,7 @@ export class FakeLLMProvider implements LLMProviderAdapter {
     generateStudyReport: [],
     generateFeedbackStudyReport: [],
     draftPreInterviewQuestions: [],
+    detectProperNouns: [],
   };
 
   private interviewerTurnQueue: GenerateInterviewerTurnOutput[] = [];
@@ -54,6 +58,11 @@ export class FakeLLMProvider implements LLMProviderAdapter {
   private studyReportResult: GenerateStudyReportOutput | null = null;
   private feedbackStudyReportResult: GenerateFeedbackStudyReportOutput | null = null;
   private draftPreInterviewQuestionsResult: GenerateDraftPreInterviewQuestionsOutput | null = null;
+  private properNounsResult: DetectProperNounsOutput | null = null;
+
+  scriptProperNouns(result: DetectProperNounsOutput): void {
+    this.properNounsResult = result;
+  }
 
   /** Queues the responses returned by successive `generateInterviewerTurn` calls, in order. */
   scriptInterviewerTurns(turns: GenerateInterviewerTurnOutput[]): void {
@@ -173,5 +182,13 @@ export class FakeLLMProvider implements LLMProviderAdapter {
       );
     }
     return this.draftPreInterviewQuestionsResult;
+  }
+
+  async detectProperNouns(input: DetectProperNounsInput): Promise<DetectProperNounsOutput> {
+    this.calls.detectProperNouns.push(structuredClone(input));
+    if (!this.properNounsResult) {
+      throw new Error("FakeLLMProvider: no scripted proper nouns — call scriptProperNouns() first");
+    }
+    return this.properNounsResult;
   }
 }

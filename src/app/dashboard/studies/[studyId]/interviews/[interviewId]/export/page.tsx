@@ -62,6 +62,7 @@ export default async function InterviewExportPage({
         savedVersion={savedVersion}
         blocker={approvalBlocker(interview)}
         changedTurns={changedTurns(interview.transcript, interview.redactedTranscript)}
+        redactedTexts={interview.redactedTranscript.map((entry) => entry.text)}
       />
 
       <h1 className="text-xl font-semibold">{study.title} — Interview Report</h1>

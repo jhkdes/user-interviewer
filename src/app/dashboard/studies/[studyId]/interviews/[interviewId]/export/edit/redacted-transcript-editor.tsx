@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { TranscriptEntry } from "@/domain";
+import { ProperNounList, useProperNounReview, useProperNouns } from "../proper-noun-list";
 
 /**
  * Per-turn editable view of the auto-redacted transcript — the PM can fix
@@ -28,6 +29,8 @@ export function RedactedTranscriptEditor({
   const [texts, setTexts] = useState<string[]>(initialTexts);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const properNouns = useProperNouns(studyId, interviewId);
+  const reviews = useProperNounReview(properNouns, texts);
 
   function updateText(index: number, value: string) {
     setTexts((prev) => prev.map((t, i) => (i === index ? value : t)));
@@ -63,6 +66,10 @@ export function RedactedTranscriptEditor({
 
   return (
     <div className="space-y-4">
+      <div className="rounded border border-neutral-200 p-3 dark:border-neutral-800">
+        <ProperNounList state={properNouns} reviews={reviews} />
+      </div>
+
       <ol className="space-y-3">
         {texts.map((text, index) => (
           <li key={index}>
