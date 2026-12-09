@@ -27,6 +27,16 @@ describe("requiresAuth", () => {
     expect(requiresAuth("/api/vapi/chat/completions")).toBe(false);
   });
 
+  it("leaves the Front Desk API to its own bearer keys, with no PM session", () => {
+    for (const path of [
+      "/api/frontdesk/studies/abc-123",
+      "/api/frontdesk/studies/abc-123/transcripts",
+      "/api/frontdesk/studies/abc-123/changes",
+    ]) {
+      expect(requiresAuth(path, "GET")).toBe(false);
+    }
+  });
+
   it("does not require auth for public pages", () => {
     expect(requiresAuth("/")).toBe(false);
     expect(requiresAuth("/login")).toBe(false);

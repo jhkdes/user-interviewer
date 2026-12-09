@@ -1,0 +1,419 @@
+openapi: 3.1.0
+info:
+  title: User Interviewer Front Desk API
+  version: 1.0.0
+  summary: Read a study's human-approved, redacted interview transcripts and their change feed.
+  description: |
+    The API the User Interviewer (UI) offers Front Desk. Front Desk answers
+    site visitors' questions from interview transcripts that a UI admin has
+    redacted and approved. It never receives real interview IDs, participant
+    names, email addresses or raw transcripts: only redacted turns, cited by a
+    study-scoped participant ID such as `P3`.
+
+    **Authentication.** Every request carries `Authorization: Bearer fdk_...`.
+    One key serves Front Desk's preview and production deployments, because
+    the UI's preview and production share one database. The key is scoped to
+    a list of studies.
+
+    **Errors.** Every error is `{ "error": { "code", "message" } }`. `code` is
+    the contract; `message` is for logs. `404` with the code `study_not_found`
+    means the study is unknown, deleted or out of the key's scope, and is
+    final. Temporary failures are always `5xx`, never `404`. Any other `404`
+    (a wrong base URL, a missing route) is not from this API's handlers.
+
+    **Rate limit.** A token bucket per key: a burst of 30 requests, refilled
+    at 2 per second (120 per minute). Beyond it the API answers `429
+    rate_limited` with `Retry-After` in seconds. Every authenticated request
+    counts, including ones that end in `400` or `404`.
+
+    **Change feed and cursors.** Each approval and each withdrawal of a
+    transcript is one event in the study's change feed, in commit order, and
+    events are never merged or dropped. A cursor is an opaque position in that
+    feed, meaningful only for its own study; store it and send it back, never
+    parse or compare it. `/transcripts` returns the feed's head as its
+    `cursor`, taken before the transcripts are read: apply the events
+    `/changes` reports after it on top of what you read. Events may repeat
+    something you already loaded, so apply them idempotently.
+
+    **Versions.** `version` is a content hash of a transcript's redacted turns
+    (speakers and text, in order). The same text always has the same version
+    and different text never does, so compare versions only for equality.
+    Re-approving unchanged text after a withdrawal gives the same version,
+    after a `withdrawn` event.
+
+    **Deletions.** Deleting an approved interview writes a `withdrawn` event
+    first. Participant IDs are never reused within a study.
+
+    **Request ids.** Send your own `X-Request-Id` (letters, digits, `.`, `_`,
+    `-`, up to 64 characters) and the UI echoes it; otherwise it makes one.
+    Every response, including errors, carries it.
+
+    **Caching.** Every response is `Cache-Control: no-store`. Cache on your
+    side as you see fit.
+servers:
+  - url: https://{host}/api/frontdesk
+    variables:
+      host:
+        default: example.invalid
+        description: The UI's production domain.
+security:
+  - bearerAuth: []
+tags:
+  - name: Studies
+  - name: Transcripts
+  - name: Changes
+
+paths:
+  /studies/{studyId}:
+    get:
+      tags: [Studies]
+      operationId: getStudy
+      summary: What the landing page needs
+      description: |
+        Cheap to call; caching it for a minute or two is fine.
+
+        `interviewUrls` always point at the UI's production domain, whichever
+        deployment answers. They are `null` only when the study is closed. A
+        study whose link has expired still returns them. A closed study keeps
+        serving `/transcripts` and `/changes` as normal.
+      parameters:
+        - $ref: "#/components/parameters/StudyId"
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The study.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/RequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Study" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/StudyNotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /studies/{studyId}/transcripts:
+    get:
+      tags: [Transcripts]
+      operationId: listTranscripts
+      summary: The study's currently approved transcripts
+      description: |
+        Returns the whole current approved set, never deltas: a withdrawn
+        transcript simply stops appearing. Transcripts are ordered by
+        participant ID compared as a string, so `P10` comes before `P2`.
+
+        Three forms:
+
+        - **Full view** (default): transcripts with their turns. `limit` 1
+          to 50, default 25.
+        - **Manifest** (`view=manifest`): `participantId`, `version` and
+          `approvedAt` only. `limit` 1 to 1,000, default 1,000.
+        - **By ID** (`ids=P1,P3`): the full view of only those participants,
+          at most 50. IDs that are unknown or not currently approved are left
+          out without an error. Never paged: `nextPage` is `null`. Can't be
+          combined with `view`, `page` or `limit`.
+
+        **Paging.** When `nextPage` isn't `null`, send it back as `page`, with
+        the same `view`, to get the next page. Pages are keyset-based (the
+        last participant ID returned), so a transcript approved or withdrawn
+        while you page never causes another to be skipped or repeated. Every
+        page of one read returns the first page's `cursor`.
+
+        Responses that include turns are recorded in the UI's audit log
+        (which key was sent which versions), kept for 90 days.
+      parameters:
+        - $ref: "#/components/parameters/StudyId"
+        - name: view
+          in: query
+          required: false
+          schema: { type: string, enum: [manifest] }
+        - name: ids
+          in: query
+          required: false
+          description: Comma-separated participant IDs, 1 to 50.
+          schema: { type: string, examples: ["P1,P3"] }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 1000 }
+        - name: page
+          in: query
+          required: false
+          description: The `nextPage` of the previous response.
+          schema: { type: string }
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: |
+            The approved transcripts: `Transcripts` for the full view and
+            `ids`, `Manifest` for `view=manifest`.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/RequestId" }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Transcripts"
+                  - $ref: "#/components/schemas/Manifest"
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/StudyNotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+  /studies/{studyId}/changes:
+    get:
+      tags: [Changes]
+      operationId: listChanges
+      summary: The study's change feed
+      description: |
+        The events after `cursor`, oldest first; without `cursor`, from the
+        beginning, so you can always rebuild your state. The returned `cursor`
+        is the position of the last event returned. When there are no new
+        events, `changes` is empty and `cursor` is the one you sent. When
+        `hasMore` is true, call again with the returned cursor until it is
+        false.
+
+        Cheap to call, and never includes transcript text. An event is visible
+        here, and a withdrawn transcript is gone from `/transcripts`, as soon
+        as the change is committed.
+      parameters:
+        - $ref: "#/components/parameters/StudyId"
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The events after the cursor.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/RequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Changes" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/StudyNotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: "`fdk_` followed by the key. One `401 unauthorized` answers every failure (missing, malformed, unknown or revoked)."
+
+  headers:
+    RequestId:
+      description: The request id (yours if you sent a valid one).
+      schema: { type: string }
+
+  parameters:
+    StudyId:
+      name: studyId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      schema: { type: string, pattern: "^[A-Za-z0-9._-]{1,64}$" }
+
+  responses:
+    InvalidRequest:
+      description: "`invalid_request`: a malformed cursor, page token, limit, view or ids, or more than 50 ids."
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/RequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: "`unauthorized`: the key is missing, unknown or revoked."
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/RequestId" }
+        WWW-Authenticate: { schema: { type: string, const: Bearer } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    StudyNotFound:
+      description: |
+        `study_not_found`: the study is unknown, deleted or not in the key's
+        scope (one identical response in every case). Final: stop answering
+        for the study and drop what you cached for it.
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/RequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: "`rate_limited`: the key's bucket is empty. Wait `Retry-After` seconds."
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/RequestId" }
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Internal:
+      description: "`internal`: a server error, possibly temporary. Retry later."
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/RequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Study:
+      type: object
+      required: [studyId, title, researchTopic, status, interviewUrls, approvedTranscriptCount]
+      additionalProperties: false
+      properties:
+        studyId: { type: string, format: uuid }
+        title: { type: string }
+        researchTopic: { type: [string, "null"] }
+        status: { type: string, enum: [open, closed] }
+        interviewUrls:
+          description: "`null` when the study is closed."
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [voice, text]
+              additionalProperties: false
+              properties:
+                voice:
+                  type: string
+                  format: uri
+                  examples: ["https://ui.example/interview/abc123"]
+                text:
+                  description: "`null` when the study has no text link."
+                  type: [string, "null"]
+                  format: uri
+        approvedTranscriptCount:
+          description: Currently approved transcripts. `0` is normal.
+          type: integer
+          minimum: 0
+
+    ParticipantId:
+      type: string
+      pattern: "^P[1-9][0-9]*$"
+      examples: [P3]
+    Version:
+      type: string
+      pattern: "^sha256:[0-9a-f]{64}$"
+    Cursor:
+      type: string
+      description: Opaque.
+    Second:
+      type: string
+      format: date-time
+      pattern: "Z$"
+      description: UTC, to the second.
+      examples: ["2026-12-05T10:00:00Z"]
+
+    Turn:
+      type: object
+      required: [speaker, text]
+      additionalProperties: false
+      properties:
+        speaker: { type: string, enum: [interviewer, participant] }
+        text: { type: string }
+
+    ManifestEntry:
+      type: object
+      required: [participantId, version, approvedAt]
+      additionalProperties: false
+      properties:
+        participantId: { $ref: "#/components/schemas/ParticipantId" }
+        version: { $ref: "#/components/schemas/Version" }
+        approvedAt: { $ref: "#/components/schemas/Second" }
+
+    Transcript:
+      type: object
+      required: [participantId, version, approvedAt, turns]
+      additionalProperties: false
+      properties:
+        participantId: { $ref: "#/components/schemas/ParticipantId" }
+        version:
+          description: The version of the turns returned here.
+          $ref: "#/components/schemas/Version"
+        approvedAt: { $ref: "#/components/schemas/Second" }
+        turns:
+          description: Redacted turns, in the order spoken.
+          type: array
+          items: { $ref: "#/components/schemas/Turn" }
+
+    Transcripts:
+      type: object
+      required: [cursor, nextPage, transcripts]
+      additionalProperties: false
+      properties:
+        cursor: { $ref: "#/components/schemas/Cursor" }
+        nextPage: { type: [string, "null"] }
+        transcripts:
+          type: array
+          items: { $ref: "#/components/schemas/Transcript" }
+
+    Manifest:
+      type: object
+      required: [cursor, nextPage, transcripts]
+      additionalProperties: false
+      properties:
+        cursor: { $ref: "#/components/schemas/Cursor" }
+        nextPage: { type: [string, "null"] }
+        transcripts:
+          type: array
+          items: { $ref: "#/components/schemas/ManifestEntry" }
+
+    Change:
+      oneOf:
+        - type: object
+          required: [participantId, type, version, at]
+          additionalProperties: false
+          properties:
+            participantId: { $ref: "#/components/schemas/ParticipantId" }
+            type: { const: approved }
+            version:
+              description: The approved version. For a participant you already hold, replace it with this version.
+              $ref: "#/components/schemas/Version"
+            at: { $ref: "#/components/schemas/Second" }
+        - type: object
+          required: [participantId, type, at]
+          additionalProperties: false
+          properties:
+            participantId: { $ref: "#/components/schemas/ParticipantId" }
+            type: { const: withdrawn }
+            at: { $ref: "#/components/schemas/Second" }
+
+    Changes:
+      type: object
+      required: [cursor, hasMore, changes]
+      additionalProperties: false
+      properties:
+        cursor: { $ref: "#/components/schemas/Cursor" }
+        hasMore: { type: boolean }
+        changes:
+          type: array
+          items: { $ref: "#/components/schemas/Change" }
+
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              enum: [unauthorized, study_not_found, invalid_request, rate_limited, internal]
+            message: { type: string }

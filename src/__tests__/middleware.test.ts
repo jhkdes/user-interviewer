@@ -7,7 +7,7 @@ vi.mock("@/lib/supabase/middleware-client", () => ({
   createMiddlewareSupabaseClient: () => ({ auth: { getUser: mocks.getUser } }),
 }));
 
-import { middleware } from "../middleware";
+import { config, middleware } from "../middleware";
 
 function request(path: string, method = "GET") {
   return new NextRequest(`http://localhost:3000${path}`, { method });
@@ -25,6 +25,14 @@ describe("middleware", () => {
     vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
     mocks.getUser.mockResolvedValue({ data: { user: { id: "user-1" } } });
+  });
+
+  it("never runs on the Front Desk API, which uses its own bearer keys", async () => {
+    expect(config.matcher.some((m) => m.startsWith("/api/frontdesk"))).toBe(false);
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
+    const res = await middleware(request("/api/frontdesk/studies/x/changes"));
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(mocks.getUser).not.toHaveBeenCalled();
   });
 
   it("redirects a signed-out page request to login and answers a signed-out API call with 401", async () => {

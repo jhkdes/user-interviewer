@@ -124,9 +124,30 @@ PGlite has a single connection, so the per-study lock that keeps `seq` in commit
 - **Saving edits** in the existing `PATCH .../redacted-transcript` route needed no code change. The update trigger withdraws approved text when it changes, and the panel then shows it as withdrawn. Saving identical text keeps the approval, because the hash is unchanged.
 - **Tests:** the route (against the in-memory repositories), the panel and badge components, the diff, the status helpers and the turn pairing.
 
-## Phase 4: the API
+## Phase 4: the API (done)
 
-New module `src/frontdesk-api/`, built on the partner API's pieces:
+What was built, in `src/frontdesk-api/` and `src/app/api/frontdesk/studies/[studyId]/`:
+
+- **`withFrontDesk`** (`with-frontdesk.ts`) runs, in order: key authentication (`401`), a rate-limit token (`429` with `Retry-After`), then the scope check (`404 study_not_found`, one identical body for a malformed, unknown, deleted or out-of-scope study). So `400` and `404` answers count against the rate limit. Any unexpected error is `500 internal`. One log line per request, with the key's name, never the key.
+- **Keys** start with `fdk_` (`api-key.ts`), hashed with the partner API's SHA-256. `authenticate.ts` compares hashes in constant time.
+- **Handlers:** `study.ts`, `transcripts.ts`, `changes.ts`. Each response is built from explicit fields. Every response, errors included, carries `X-Request-Id` and `Cache-Control: no-store`.
+- **Tokens** (`tokens.ts`): cursor `{ v: 1, seq }`, page token `{ v: 1, seq, after }`, base64url JSON, strictly validated. A cursor isn't accepted as a page token and vice versa.
+- **The study endpoint** answers `500` if `FRONTDESK_INTERVIEW_BASE_URL` isn't set, rather than fall back to the request's host.
+- **`/transcripts`:**
+  - `ids` can't be combined with `view`, `page` or `limit` (`400`). Malformed IDs (anything but `P<n>`), an empty list or more than 50 are `400`. Duplicates are ignored.
+  - A page token is sent back with the same `view` it came from.
+  - Whether there's a next page is a separate one-row read after a full page, not a `limit + 1` read: Supabase caps a query at 1,000 rows, which is the manifest's maximum.
+  - The audit log gets one row per full-view or `ids` response, with endpoint `transcripts` or `transcripts?ids`. The manifest isn't logged, as it returns no text.
+- **`/changes`:** a `withdrawn` change has no `version` field (as in the requirements' example), rather than `version: null`.
+- **`openapi.yaml`** in `src/frontdesk-api/`: the document for the Front Desk team.
+- **Tests** (all against the in-memory repositories):
+  - `src/app/api/frontdesk/__tests__/frontdesk-api.test.ts`: the behaviour of every endpoint and of the wrapper, including keyset paging across a withdrawal, the head-before-rows order, the audit log, and the 1,000-row cap.
+  - `openapi-conformance.test.ts`: every kind of response, errors included, validates against `openapi.yaml`.
+  - `field-allowlist.test.ts`: interviews full of personal data go through every endpoint; the raw responses contain none of it, nor any forbidden key.
+  - The route-protection and middleware tests pin that `/api/frontdesk` never needs a PM session (the middleware's matcher doesn't include it).
+- **Not run yet against the real database.** The Supabase repository behind these routes is type-checked and was reviewed for this phase, but runs for the first time in Phase 5's rollout check.
+
+The original plan for this phase:
 
 - **`withFrontDesk` wrapper.** Authenticates against `fdapi_api_keys`, takes a rate-limit token, assigns a request ID and logs each request. It also checks study scope: a study that is unknown, out of scope or not a UUID gets `404 study_not_found` with an identical body, so the response never reveals whether the study exists.
 - **Error codes.** Add `study_not_found` and `invalid_request` to the error codes. A temporary failure (for example a database error) is always `5xx`, never `404`.
@@ -170,3 +191,9 @@ New module `src/frontdesk-api/`, built on the partner API's pieces:
 - Change the `interviewUrls` example from `https://.../i/<link_token>` to `https://.../interview/<link_token>` (decision 4).
 - Say that `interviewUrls` depends only on `status`, so an expired link is still returned (decision 5).
 - Add the 90-day retention to the Audit requirement (decision 6).
+- Keys start with `fdk_`.
+- `?ids=` can't be combined with `view`, `page` or `limit`; a page token goes back with the same `view`.
+- A `withdrawn` change has no `version` field.
+- Every authenticated request counts against the rate limit, including `400` and `404` answers.
+- Every response is `Cache-Control: no-store` and carries `X-Request-Id`.
+- If `FRONTDESK_INTERVIEW_BASE_URL` isn't set, the study endpoint answers `500`.
