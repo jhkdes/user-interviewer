@@ -86,7 +86,36 @@ export interface Interview {
   invitationId: string | null;
   /** Partner studies: the prompt, opening line, closing question and timing frozen when the interview started. `null` for every other interview. */
   snapshot: InterviewSnapshot | null;
+  /**
+   * Front Desk approval of `redactedTranscript` (migration 0034). Read-only
+   * here: it can't be set through `InterviewRepository.update`. It changes only
+   * through `FdapiRepository.approve`/`withdraw` and the database triggers, so
+   * the change feed always records it.
+   */
+  anonymization: InterviewAnonymization;
 }
+
+/** Front Desk approval state of an interview's redacted transcript. */
+export interface InterviewAnonymization {
+  /** When an admin approved the redacted transcript for Front Desk. `null` means Front Desk may not serve it. */
+  approvedAt: Date | null;
+  /** Supabase auth user id of the approving admin. */
+  approvedBy: string | null;
+  /** Content hash of the approved redacted transcript (`sha256:<hex>` over speakers and texts only). */
+  version: string | null;
+  /** When the approval was withdrawn, by an admin or by an edit to the approved text. Cleared on re-approval. */
+  withdrawnAt: Date | null;
+  /** "P3": the study-scoped ID Front Desk cites. Assigned at first approval; never changed or reused. */
+  publicParticipantId: string | null;
+}
+
+export const NO_ANONYMIZATION: InterviewAnonymization = Object.freeze({
+  approvedAt: null,
+  approvedBy: null,
+  version: null,
+  withdrawnAt: null,
+  publicParticipantId: null,
+});
 
 /** One message of an in-progress text interview, stored while the interview runs and deleted once it has been written into `Interview.transcript`. */
 export interface InterviewMessage {

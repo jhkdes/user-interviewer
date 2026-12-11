@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { isVoiceSessionDebugEnabled } from "@/lib/debug";
 import { IncrementalJsonStringExtractor } from "./incremental-json-string-extractor";
 import type {
+  DetectProperNounsInput,
+  DetectProperNounsOutput,
   FeedbackStudyReportInterviewInput,
   GenerateDraftPreInterviewQuestionsInput,
   GenerateDraftPreInterviewQuestionsOutput,
@@ -25,6 +27,7 @@ import {
   feedbackStudyReportSchema,
   feedbackSummarySchema,
   interviewerTurnSchema,
+  properNounsSchema,
   studyReportSchema,
   summarySchema,
 } from "./schemas";
@@ -123,6 +126,13 @@ const DRAFT_QUESTIONS_SYSTEM_PROMPT = `You draft a pre-interview screener questi
 Propose 5-8 questions that would help a researcher understand who's answering and segment results afterward — e.g. role/seniority, years of experience, company/team size, tools or processes currently used, and anything else clearly relevant to this specific study's topic.
 Every question must be single-select or multi-select with concrete, mutually distinct options (never open-ended/free text) — set allowOther to true when a fixed option list plausibly won't cover everyone.
 Ground every question in the given title/description — do not invent questions unrelated to what this study is actually about.`;
+
+const PROPER_NOUNS_SYSTEM_PROMPT = `You list the proper nouns in a user-research interview transcript, so a reviewer can check that the redacted copy doesn't identify anyone.
+List every name of a specific person, company or organization, product, service, app or tool, and any other specific name (place, school, team, project).
+Spell each one exactly as it appears in the transcript, even if it is misspelled or lowercase. Speech-to-text often misspells names: if "jay" is used as someone's name, list "jay".
+List each distinct spelling once. If the same name is spelled two ways, list both.
+Include names said by the interviewer as well as the participant.
+Do not list common words, job titles, generic terms, the speaker labels "Interviewer" and "Participant", or placeholders in square brackets such as [Participant].`;
 
 /** Formats a transcript as plain "Interviewer: ..." / "Participant: ..." lines for inclusion in a prompt. */
 function formatTranscript(transcript: InterviewTurn[]): string {
@@ -512,6 +522,34 @@ export class ClaudeSonnet46Adapter implements LLMProviderAdapter {
     return parseStructuredResponse<GenerateDraftPreInterviewQuestionsOutput>(
       response,
       "Failed to draft pre-interview questions",
+    );
+  }
+
+  async detectProperNouns(input: DetectProperNounsInput): Promise<DetectProperNounsOutput> {
+    let response: Anthropic.Message;
+    try {
+      response = await this.client.messages.create({
+        model: MODEL,
+        max_tokens: 4096,
+        system: PROPER_NOUNS_SYSTEM_PROMPT,
+        // See generateSummary's comment: thinking would eat into max_tokens.
+        thinking: { type: "disabled" },
+        messages: [
+          {
+            role: "user",
+            content: `Interview transcript:\n\n${formatTranscript(input.transcript)}`,
+          },
+        ],
+        output_config: {
+          format: { type: "json_schema", schema: properNounsSchema },
+        },
+      });
+    } catch (cause) {
+      throw new Error("Failed to detect proper nouns", { cause });
+    }
+    return parseStructuredResponse<DetectProperNounsOutput>(
+      response,
+      "Failed to detect proper nouns",
     );
   }
 }

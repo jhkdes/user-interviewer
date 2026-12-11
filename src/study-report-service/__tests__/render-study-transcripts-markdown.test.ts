@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Interview, PreInterviewQuestion, Study } from "@/domain";
+import { NO_ANONYMIZATION, type Interview, type PreInterviewQuestion, type Study } from "@/domain";
 import { renderStudyTranscriptsMarkdown } from "../render-study-transcripts-markdown";
 
 const preInterviewQuestions: PreInterviewQuestion[] = [
@@ -77,6 +77,7 @@ function makeInterview(overrides: Partial<Interview> = {}): Interview {
     switchedToTextAt: null,
     invitationId: null,
     snapshot: null,
+    anonymization: NO_ANONYMIZATION,
     ...overrides,
   };
 }

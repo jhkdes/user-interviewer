@@ -127,6 +127,15 @@ export interface GenerateDraftPreInterviewQuestionsOutput {
   questions: DraftedPreInterviewQuestion[];
 }
 
+export interface DetectProperNounsInput {
+  transcript: InterviewTurn[];
+}
+
+export interface DetectProperNounsOutput {
+  /** Each distinct spelling once, exactly as it appears in the transcript. */
+  properNouns: Array<{ text: string; kind: "person" | "company" | "product" | "other" }>;
+}
+
 /**
  * The one interface every interviewing-intelligence call site (Interview
  * Agent, Summary Service, Study Report Service) depends on. Concrete
@@ -152,4 +161,6 @@ export interface LLMProviderAdapter {
   draftPreInterviewQuestions(
     input: GenerateDraftPreInterviewQuestionsInput,
   ): Promise<GenerateDraftPreInterviewQuestionsOutput>;
+  /** Lists the proper nouns in a transcript, for the redaction review screens. */
+  detectProperNouns(input: DetectProperNounsInput): Promise<DetectProperNounsOutput>;
 }

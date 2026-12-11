@@ -31,6 +31,9 @@ class DummyProvider implements LLMProviderAdapter {
   async draftPreInterviewQuestions() {
     return { questions: [] };
   }
+  async detectProperNouns() {
+    return { properNouns: [] };
+  }
 }
 
 /** Simulates a call site — code that only knows about LLMProviderAdapter, never a concrete class. */

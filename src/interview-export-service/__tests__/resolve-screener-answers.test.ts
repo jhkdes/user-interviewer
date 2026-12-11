@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Interview, PreInterviewQuestion, Study } from "@/domain";
+import { NO_ANONYMIZATION, type Interview, type PreInterviewQuestion, type Study } from "@/domain";
 import { resolveScreenerAnswers } from "../resolve-screener-answers";
 
 const preInterviewQuestions: PreInterviewQuestion[] = [
@@ -79,6 +79,7 @@ const baseInterview: Interview = {
   switchedToTextAt: null,
   invitationId: null,
   snapshot: null,
+  anonymization: NO_ANONYMIZATION,
 };
 
 describe("resolveScreenerAnswers", () => {

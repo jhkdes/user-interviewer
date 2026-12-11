@@ -23,6 +23,7 @@
     "try:pm-auth": "tsx --env-file=.env.local scripts/try-pm-auth.ts",
     "create:pm-account": "tsx --env-file=.env.local scripts/create-pm-account.ts",
     "create:partner": "tsx --env-file=.env.local scripts/create-partner.ts",
+    "frontdesk:key": "tsx --env-file=.env.local scripts/frontdesk-key.ts",
     "set:pm-role": "tsx --env-file=.env.local scripts/set-pm-role.ts",
     "verify:viewer-access": "tsx --env-file=.env.local scripts/verify-viewer-access.ts",
     "try:notification": "tsx --env-file=.env.local scripts/try-notification.ts",
@@ -45,6 +46,7 @@
     "ws": "^8.21.3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.6",

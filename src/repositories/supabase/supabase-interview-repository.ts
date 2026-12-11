@@ -56,6 +56,14 @@ function toInterview(row: InterviewRow): Interview {
     // `?? null`: absent from rows read before migration 0029 is applied.
     invitationId: row.invitation_id ?? null,
     snapshot: (row.prompt_snapshot as InterviewSnapshot | null) ?? null,
+    // Set only by the fdapi_ functions and triggers (migration 0034); never written by toUpdateRow.
+    anonymization: {
+      approvedAt: row.anonymization_approved_at ? new Date(row.anonymization_approved_at) : null,
+      approvedBy: row.anonymization_approved_by ?? null,
+      version: row.anonymization_version ?? null,
+      withdrawnAt: row.anonymization_withdrawn_at ? new Date(row.anonymization_withdrawn_at) : null,
+      publicParticipantId: row.public_participant_id ?? null,
+    },
   };
 }
 

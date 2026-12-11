@@ -1,9 +1,13 @@
 import { notFound, redirect } from "next/navigation";
 import { SummarySections } from "@/app/dashboard/summary-sections";
+import { approvalBlocker, frontDeskStatus } from "@/frontdesk-api/approval-status";
+import { changedTurns } from "@/frontdesk-api/changed-turns";
 import { resolveScreenerAnswers } from "@/interview-export-service";
+import { getFdapiRepository } from "@/repositories/get-fdapi-repository";
 import { getInterviewRepository } from "@/repositories/get-interview-repository";
 import { getStudyRepository } from "@/repositories/get-study-repository";
 import { getSummaryRepository } from "@/repositories/get-summary-repository";
+import { FrontDeskPanel, type FrontDeskPanelStatus } from "./front-desk-panel";
 import { PrintButton } from "./print-button";
 
 /**
@@ -29,18 +33,36 @@ export default async function InterviewExportPage({
     redirect(`/dashboard/studies/${params.studyId}/interviews/${interview.id}/export/edit`);
   }
 
-  const [study, summary] = await Promise.all([
+  const [study, summary, savedVersion] = await Promise.all([
     getStudyRepository().getById(params.studyId),
     getSummaryRepository().getByInterviewId(interview.id),
+    getFdapiRepository().transcriptVersion(interview.redactedTranscript),
   ]);
   if (!study) notFound();
 
   const screenerAnswers = resolveScreenerAnswers(study, interview);
+  const status = frontDeskStatus(interview);
+  const panelStatus: FrontDeskPanelStatus =
+    status.kind === "approved"
+      ? { ...status, approvedAt: status.approvedAt.toISOString() }
+      : status.kind === "withdrawn"
+        ? { kind: "withdrawn", participantId: status.participantId }
+        : status;
 
   return (
     <div>
       <PrintButton
         editHref={`/dashboard/studies/${params.studyId}/interviews/${interview.id}/export/edit`}
+      />
+
+      <FrontDeskPanel
+        studyId={params.studyId}
+        interviewId={interview.id}
+        status={panelStatus}
+        savedVersion={savedVersion}
+        blocker={approvalBlocker(interview)}
+        changedTurns={changedTurns(interview.transcript, interview.redactedTranscript)}
+        redactedTexts={interview.redactedTranscript.map((entry) => entry.text)}
       />
 
       <h1 className="text-xl font-semibold">{study.title} — Interview Report</h1>

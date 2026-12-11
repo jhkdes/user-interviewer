@@ -1,7 +1,12 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
 import { ClaudeSonnet46Adapter } from "../claude-sonnet-4-6-adapter";
-import { interviewerTurnSchema, studyReportSchema, summarySchema } from "../schemas";
+import {
+  interviewerTurnSchema,
+  properNounsSchema,
+  studyReportSchema,
+  summarySchema,
+} from "../schemas";
 
 function textResponse(json: unknown): Anthropic.Message {
   return {
@@ -441,5 +446,32 @@ describe("ClaudeSonnet46Adapter.generateStudyReport", () => {
     expect(call.messages[0].content).toContain("interview-1");
     expect(call.messages[0].content).toContain("manual work");
     expect(result.themes[0].theme).toBe("Manual reporting");
+  });
+});
+
+describe("ClaudeSonnet46Adapter.detectProperNouns", () => {
+  it("sends the transcript with the proper-noun schema and parses the answer", async () => {
+    const answer = { properNouns: [{ text: "jay", kind: "person" }] };
+    const client = makeMockClient(textResponse(answer));
+    const adapter = new ClaudeSonnet46Adapter(client);
+
+    const result = await adapter.detectProperNouns({
+      transcript: [{ speaker: "interviewer", text: "Hi jay." }],
+    });
+
+    expect(result).toEqual(answer);
+    const call = vi.mocked(client.messages.create).mock.calls[0][0];
+    expect(call.output_config?.format).toEqual({ type: "json_schema", schema: properNounsSchema });
+    expect(call.thinking).toEqual({ type: "disabled" });
+    expect(JSON.stringify(call.messages)).toContain("Interviewer: Hi jay.");
+  });
+
+  it("wraps a failed call", async () => {
+    const client = {
+      messages: { create: vi.fn().mockRejectedValue(new Error("network down")) },
+    } as unknown as Anthropic;
+    await expect(
+      new ClaudeSonnet46Adapter(client).detectProperNouns({ transcript: [] }),
+    ).rejects.toThrow("Failed to detect proper nouns");
   });
 });

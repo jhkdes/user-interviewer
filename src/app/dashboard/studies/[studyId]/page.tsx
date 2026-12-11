@@ -7,6 +7,7 @@ import { getStudyRepository } from "@/repositories/get-study-repository";
 import { getStudyReportRepository } from "@/repositories/get-study-report-repository";
 import { getLinkExpiryInfo } from "@/study-service";
 import { EndCauseBadge } from "../../end-cause-badge";
+import { FrontDeskBadge } from "../../front-desk-badge";
 import { InterviewModeBadge } from "../../interview-mode-badge";
 import { PartnerBadge } from "../../partner-badge";
 import { StudyLink } from "../../study-link";
@@ -197,6 +198,7 @@ export default async function StudyDetailPage({ params }: { params: { studyId: s
                   <div className="flex items-center gap-3 text-sm">
                     <InterviewModeBadge interview={interview} />
                     <EndCauseBadge interview={interview} />
+                    <FrontDeskBadge interview={interview} />
                     <span
                       className={`rounded-full px-2 py-0.5 ${STATUS_STYLES[interview.status] ?? ""}`}
                     >
