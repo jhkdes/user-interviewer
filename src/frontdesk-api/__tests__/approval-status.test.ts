@@ -22,7 +22,12 @@ describe("frontDeskStatus", () => {
   it("is withdrawn once approved and then withdrawn", () => {
     expect(
       frontDeskStatus({
-        anonymization: { ...NO_ANONYMIZATION, withdrawnAt, publicParticipantId: "P3", version: "v" },
+        anonymization: {
+          ...NO_ANONYMIZATION,
+          withdrawnAt,
+          publicParticipantId: "P3",
+          version: "v",
+        },
       }),
     ).toEqual({ kind: "withdrawn", participantId: "P3", withdrawnAt });
   });

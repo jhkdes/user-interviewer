@@ -109,7 +109,8 @@ export function call(
   options: { key?: string | null; query?: string; path?: string } = {},
 ) {
   const headers: Record<string, string> = {};
-  if (options.key !== null && options.key !== undefined) headers.Authorization = `Bearer ${options.key}`;
+  if (options.key !== null && options.key !== undefined)
+    headers.Authorization = `Bearer ${options.key}`;
   const url = `http://ui.test/api/frontdesk/studies/${studyId}${options.path ?? ""}${options.query ? `?${options.query}` : ""}`;
   return handler(new Request(url, { headers }), { params: { studyId } });
 }

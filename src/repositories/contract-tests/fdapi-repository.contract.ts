@@ -29,7 +29,11 @@ export function runFdapiRepositoryContractTests(make: () => Promise<FdapiContrac
     studyId: string,
     redacted: TranscriptEntry[] | null = REDACTED,
   ): Promise<Interview> {
-    const interview = await interviews.create({ studyId, firstName: "Sam", email: "sam@example.com" });
+    const interview = await interviews.create({
+      studyId,
+      firstName: "Sam",
+      email: "sam@example.com",
+    });
     return interviews.update(interview.id, {
       status: "completed",
       completedAt: new Date(),
@@ -41,7 +45,11 @@ export function runFdapiRepositoryContractTests(make: () => Promise<FdapiContrac
 
   async function approved(f: FdapiContractFixture, studyId = f.studyId): Promise<Interview> {
     const interview = await completed(f.interviews, studyId);
-    const result = await f.repo.approve(interview.id, "admin-1", await f.repo.transcriptVersion(REDACTED));
+    const result = await f.repo.approve(
+      interview.id,
+      "admin-1",
+      await f.repo.transcriptVersion(REDACTED),
+    );
     expect(result.outcome).toBe("approved");
     return interview;
   }
@@ -239,7 +247,9 @@ export function runFdapiRepositoryContractTests(make: () => Promise<FdapiContrac
           "P8",
           "P9",
         ]);
-        expect(transcripts[0].turns).toEqual(REDACTED.map(({ speaker, text }) => ({ speaker, text })));
+        expect(transcripts[0].turns).toEqual(
+          REDACTED.map(({ speaker, text }) => ({ speaker, text })),
+        );
         expect(transcripts[0].version).toBe(await f.repo.transcriptVersion(REDACTED));
         expect(transcripts[0].approvedAt).toBeInstanceOf(Date);
         expect(await f.repo.countApproved(f.studyId)).toBe(9);
@@ -283,7 +293,11 @@ export function runFdapiRepositoryContractTests(make: () => Promise<FdapiContrac
         const f = await make();
         const suffix = randomUUID();
         const key = await f.repo.createApiKey(`contract-${suffix}`, `hash-${suffix}`);
-        expect(key).toMatchObject({ name: `contract-${suffix}`, keyHash: `hash-${suffix}`, revokedAt: null });
+        expect(key).toMatchObject({
+          name: `contract-${suffix}`,
+          keyHash: `hash-${suffix}`,
+          revokedAt: null,
+        });
         expect((await f.repo.listApiKeys()).map((k) => k.id)).toContain(key.id);
 
         expect(await f.repo.isStudyInScope(key.id, f.studyId)).toBe(false);

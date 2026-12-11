@@ -35,7 +35,11 @@ export interface FdapiRepository {
    * version the reviewer saw (`expectedVersion`). Assigns a participant ID at
    * first approval and writes an `approved` event.
    */
-  approve(interviewId: string, approvedBy: string, expectedVersion: string): Promise<FdapiApproveResult>;
+  approve(
+    interviewId: string,
+    approvedBy: string,
+    expectedVersion: string,
+  ): Promise<FdapiApproveResult>;
 
   /** Withdraws an approval and writes a `withdrawn` event. */
   withdraw(interviewId: string): Promise<FdapiWithdrawResult>;

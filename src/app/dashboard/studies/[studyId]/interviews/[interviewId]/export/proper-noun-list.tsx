@@ -6,9 +6,7 @@ import type { ProperNoun, ProperNounKind, ProperNounReview } from "@/proper-noun
 
 type Loaded = { nouns: ProperNoun[]; originalTexts: Array<string | null> };
 export type ProperNounsState =
-  | { status: "loading" }
-  | { status: "error"; retry: () => void }
-  | ({ status: "ready" } & Loaded);
+  { status: "loading" } | { status: "error"; retry: () => void } | ({ status: "ready" } & Loaded);
 
 /** Fetches the interview's proper nouns. The first request for an interview runs detection, which takes a few seconds. */
 export function useProperNouns(studyId: string, interviewId: string): ProperNounsState {
@@ -42,7 +40,8 @@ export function useProperNounReview(
   texts: string[] | null,
 ): ProperNounReview[] | null {
   return useMemo(
-    () => (state.status === "ready" ? reviewProperNouns(state.nouns, state.originalTexts, texts) : null),
+    () =>
+      state.status === "ready" ? reviewProperNouns(state.nouns, state.originalTexts, texts) : null,
     [state, texts],
   );
 }
@@ -75,7 +74,9 @@ export function ProperNounList({
       </summary>
       <div className="mt-2">
         {state.status === "loading" && (
-          <p className="text-neutral-500">Finding proper nouns… (the first time takes a few seconds)</p>
+          <p className="text-neutral-500">
+            Finding proper nouns… (the first time takes a few seconds)
+          </p>
         )}
         {state.status === "error" && (
           <p className="text-red-600 dark:text-red-400">

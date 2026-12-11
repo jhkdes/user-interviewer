@@ -2,8 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, call, PII, type World } from "@/frontdesk-api/__tests__/world";
 
 const holder = vi.hoisted(() => ({ world: null as unknown as World }));
-vi.mock("@/repositories/get-fdapi-repository", () => ({ getFdapiRepository: () => holder.world.fdapi }));
-vi.mock("@/repositories/get-study-repository", () => ({ getStudyRepository: () => holder.world.studies }));
+vi.mock("@/repositories/get-fdapi-repository", () => ({
+  getFdapiRepository: () => holder.world.fdapi,
+}));
+vi.mock("@/repositories/get-study-repository", () => ({
+  getStudyRepository: () => holder.world.studies,
+}));
 
 import { GET as getChanges } from "../studies/[studyId]/changes/route";
 import { GET as getStudy } from "../studies/[studyId]/route";
@@ -81,7 +85,11 @@ describe("Front Desk API responses", () => {
     const responses = await Promise.all([
       call(getStudy, w.study.id, { key: w.key }),
       call(getTranscripts, w.study.id, { key: w.key, path: "/transcripts" }),
-      call(getTranscripts, w.study.id, { key: w.key, path: "/transcripts", query: "view=manifest" }),
+      call(getTranscripts, w.study.id, {
+        key: w.key,
+        path: "/transcripts",
+        query: "view=manifest",
+      }),
       call(getTranscripts, w.study.id, { key: w.key, path: "/transcripts", query: "ids=P1,P2" }),
       call(getTranscripts, w.study.id, { key: w.key, path: "/transcripts", query: "limit=1" }),
       call(getChanges, w.study.id, { key: w.key, path: "/changes" }),

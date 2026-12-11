@@ -101,10 +101,10 @@ type Outcome = { outcome: string; participantId?: string; version?: string };
 
 async function approve(interviewId: string, expectedVersion?: string | null): Promise<Outcome> {
   const expected = expectedVersion === undefined ? await versionOf(REDACTED) : expectedVersion;
-  const row = await one<{ r: Outcome }>(
-    "select fdapi_approve($1, 'admin-user-id', $2) as r",
-    [interviewId, expected],
-  );
+  const row = await one<{ r: Outcome }>("select fdapi_approve($1, 'admin-user-id', $2) as r", [
+    interviewId,
+    expected,
+  ]);
   return row.r;
 }
 
@@ -315,7 +315,11 @@ describe("fdapi_withdraw", () => {
       version: await versionOf(REDACTED),
     });
     expect((await state(id)).anonymization_withdrawn_at).toBeNull();
-    expect((await events(studyId)).map((e) => e.type)).toEqual(["approved", "withdrawn", "approved"]);
+    expect((await events(studyId)).map((e) => e.type)).toEqual([
+      "approved",
+      "withdrawn",
+      "approved",
+    ]);
   });
 });
 

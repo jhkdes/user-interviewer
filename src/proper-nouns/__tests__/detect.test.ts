@@ -45,13 +45,17 @@ describe("detectProperNouns", () => {
       ],
     });
 
-    expect(await detectProperNouns(llm, transcript, "")).toEqual([{ text: "Acme", kind: "company" }]);
+    expect(await detectProperNouns(llm, transcript, "")).toEqual([
+      { text: "Acme", kind: "company" },
+    ]);
   });
 
   it("always includes the participant's first name when it appears", async () => {
     const llm = new FakeLLMProvider();
     llm.scriptProperNouns({ properNouns: [] });
-    expect(await detectProperNouns(llm, transcript, " Jay ")).toEqual([{ text: "Jay", kind: "person" }]);
+    expect(await detectProperNouns(llm, transcript, " Jay ")).toEqual([
+      { text: "Jay", kind: "person" },
+    ]);
     expect(await detectProperNouns(llm, transcript, "Jae")).toEqual([]);
   });
 });

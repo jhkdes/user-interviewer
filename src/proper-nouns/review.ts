@@ -17,7 +17,10 @@ export function wholeWordPattern(text: string): RegExp {
 
 /** Character ranges `[start, end)` where `text` appears in `turn` as a whole word. */
 export function findOccurrences(turn: string, text: string): Array<[number, number]> {
-  return Array.from(turn.matchAll(wholeWordPattern(text)), (m) => [m.index!, m.index! + m[0].length]);
+  return Array.from(turn.matchAll(wholeWordPattern(text)), (m) => [
+    m.index!,
+    m.index! + m[0].length,
+  ]);
 }
 
 function commonPrefixLength(a: string, b: string): number {
@@ -64,7 +67,12 @@ function toUnits(segments: DiffSegment[]): Unit[] {
  * unchanged, and the rest of the original maps to the rest of the
  * replacement. So "Acme" in "at Acme." maps to "[Company]".
  */
-export function redactedTextAt(original: string, redacted: string, start: number, end: number): string {
+export function redactedTextAt(
+  original: string,
+  redacted: string,
+  start: number,
+  end: number,
+): string {
   let out = "";
   let pos = 0;
   const keep = (from: number, to: number) => {

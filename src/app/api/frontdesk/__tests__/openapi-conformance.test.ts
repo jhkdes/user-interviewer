@@ -3,8 +3,12 @@ import { frontDeskOpenApi, schemaProblems } from "@/frontdesk-api/__tests__/open
 import { buildWorld, call, type World } from "@/frontdesk-api/__tests__/world";
 
 const holder = vi.hoisted(() => ({ world: null as unknown as World }));
-vi.mock("@/repositories/get-fdapi-repository", () => ({ getFdapiRepository: () => holder.world.fdapi }));
-vi.mock("@/repositories/get-study-repository", () => ({ getStudyRepository: () => holder.world.studies }));
+vi.mock("@/repositories/get-fdapi-repository", () => ({
+  getFdapiRepository: () => holder.world.fdapi,
+}));
+vi.mock("@/repositories/get-study-repository", () => ({
+  getStudyRepository: () => holder.world.studies,
+}));
 
 import { GET as getChanges } from "../studies/[studyId]/changes/route";
 import { GET as getStudy } from "../studies/[studyId]/route";
@@ -55,7 +59,7 @@ describe("the published schemas match the routes", () => {
     await expectBody(await t(`limit=2&page=${page.nextPage}`), 200, "Transcripts");
     await expectBody(await t("ids=P1,P3"), 200, "Transcripts");
     await expectBody(await t("view=manifest"), 200, "Manifest");
-    expect(schemaProblems("Transcripts", (await (await t("view=manifest")).json()))).not.toEqual([]);
+    expect(schemaProblems("Transcripts", await (await t("view=manifest")).json())).not.toEqual([]);
   });
 
   it("describes the change feed, with both event types", async () => {
@@ -79,8 +83,13 @@ describe("the published schemas match the routes", () => {
     );
     vi.stubEnv("FRONTDESK_INTERVIEW_BASE_URL", "");
     await expectBody(await call(getStudy, w.study.id, { key: w.key }), 500, "Error");
-    for (let i = 0; i < 30; i++) await call(getChanges, w.study.id, { key: w.key, path: "/changes" });
-    await expectBody(await call(getChanges, w.study.id, { key: w.key, path: "/changes" }), 429, "Error");
+    for (let i = 0; i < 30; i++)
+      await call(getChanges, w.study.id, { key: w.key, path: "/changes" });
+    await expectBody(
+      await call(getChanges, w.study.id, { key: w.key, path: "/changes" }),
+      429,
+      "Error",
+    );
   });
 
   it("lists exactly the routes that exist, each with its error responses", () => {

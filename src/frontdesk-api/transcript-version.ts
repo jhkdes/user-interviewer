@@ -25,7 +25,8 @@ function asSqlText(value: unknown): string | null {
 export function transcriptVersion(transcript: readonly VersionedTurn[] | null): string | null {
   if (transcript === null) return null;
   const pairs = transcript.map(
-    (turn) => `[${JSON.stringify(asSqlText(turn.speaker))}, ${JSON.stringify(asSqlText(turn.text))}]`,
+    (turn) =>
+      `[${JSON.stringify(asSqlText(turn.speaker))}, ${JSON.stringify(asSqlText(turn.text))}]`,
   );
   const text = `[${pairs.join(", ")}]`;
   return `sha256:${createHash("sha256").update(text, "utf8").digest("hex")}`;

@@ -26,10 +26,17 @@ const REDACTED: TranscriptEntry[] = [
   { speaker: "participant", text: "Hello.", timestampMs: 1000 },
 ];
 
-const ADMIN = { ok: true, ctx: { userId: "admin-user", email: "a@b.co", role: "admin", grantedStudyIds: [] } };
+const ADMIN = {
+  ok: true,
+  ctx: { userId: "admin-user", email: "a@b.co", role: "admin", grantedStudyIds: [] },
+};
 
 async function completedInterview(studyId = STUDY) {
-  const interview = await mocks.interviews.create({ studyId, firstName: "Sam", email: "sam@example.com" });
+  const interview = await mocks.interviews.create({
+    studyId,
+    firstName: "Sam",
+    email: "sam@example.com",
+  });
   return mocks.interviews.update(interview.id, {
     status: "completed",
     transcript: REDACTED.map((t) => ({ ...t, text: t.text.replace("[Participant]", "Sam") })),

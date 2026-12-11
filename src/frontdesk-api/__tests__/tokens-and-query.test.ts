@@ -8,7 +8,10 @@ describe("cursor and page tokens", () => {
   it("round-trip", () => {
     expect(decodeCursor(encodeCursor(0))).toBe(0);
     expect(decodeCursor(encodeCursor(42))).toBe(42);
-    expect(decodePageToken(encodePageToken({ seq: 7, after: "P10" }))).toEqual({ seq: 7, after: "P10" });
+    expect(decodePageToken(encodePageToken({ seq: 7, after: "P10" }))).toEqual({
+      seq: 7,
+      after: "P10",
+    });
   });
 
   it("reject anything else, including one kind passed as the other", () => {
@@ -54,7 +57,8 @@ describe("parseIds", () => {
     const fifty = Array.from({ length: 50 }, (_, i) => `P${i + 1}`);
     expect(parseIds([...fifty, "P1"].join(","))).toEqual({ ok: true, value: fifty });
     expect(parseIds([...fifty, "P51"].join(",")).ok).toBe(false);
-    for (const raw of ["", ",", "P1,", "p1", "P01", "3", "P1;P2"]) expect(parseIds(raw).ok, raw).toBe(false);
+    for (const raw of ["", ",", "P1,", "p1", "P01", "3", "P1;P2"])
+      expect(parseIds(raw).ok, raw).toBe(false);
   });
 });
 

@@ -1,11 +1,7 @@
 export { requestIdFor } from "@/partner-api/errors";
 
 export type FrontDeskErrorCode =
-  | "unauthorized"
-  | "study_not_found"
-  | "invalid_request"
-  | "rate_limited"
-  | "internal";
+  "unauthorized" | "study_not_found" | "invalid_request" | "rate_limited" | "internal";
 
 const BASE_HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store" };
 

@@ -53,8 +53,14 @@ export class InMemoryFdapiRepository implements FdapiRepository {
     interviews.addHooks({
       beforeUpdate: (current, next) => {
         if (!current.anonymization.approvedAt) return next;
-        if (transcriptVersion(next.redactedTranscript) === current.anonymization.version) return next;
-        this.writeEvent(current.studyId, current.anonymization.publicParticipantId!, "withdrawn", null);
+        if (transcriptVersion(next.redactedTranscript) === current.anonymization.version)
+          return next;
+        this.writeEvent(
+          current.studyId,
+          current.anonymization.publicParticipantId!,
+          "withdrawn",
+          null,
+        );
         return {
           ...next,
           anonymization: { ...next.anonymization, approvedAt: null, withdrawnAt: this.now() },
@@ -62,7 +68,12 @@ export class InMemoryFdapiRepository implements FdapiRepository {
       },
       beforeDelete: (current) => {
         if (!current.anonymization.approvedAt) return;
-        this.writeEvent(current.studyId, current.anonymization.publicParticipantId!, "withdrawn", null);
+        this.writeEvent(
+          current.studyId,
+          current.anonymization.publicParticipantId!,
+          "withdrawn",
+          null,
+        );
       },
     });
   }
@@ -159,23 +170,27 @@ export class InMemoryFdapiRepository implements FdapiRepository {
     studyId: string,
     options: ListApprovedOptions = {},
   ): Promise<FdapiApprovedTranscript[]> {
-    return (await this.approvedInterviews(studyId, options)).map(({ interview, participantId }) => ({
-      participantId,
-      version: interview.anonymization.version!,
-      approvedAt: interview.anonymization.approvedAt!,
-      turns: (interview.redactedTranscript ?? []).map(({ speaker, text }) => ({ speaker, text })),
-    }));
+    return (await this.approvedInterviews(studyId, options)).map(
+      ({ interview, participantId }) => ({
+        participantId,
+        version: interview.anonymization.version!,
+        approvedAt: interview.anonymization.approvedAt!,
+        turns: (interview.redactedTranscript ?? []).map(({ speaker, text }) => ({ speaker, text })),
+      }),
+    );
   }
 
   async listManifest(
     studyId: string,
     options: Omit<ListApprovedOptions, "ids"> = {},
   ): Promise<FdapiManifestEntry[]> {
-    return (await this.approvedInterviews(studyId, options)).map(({ interview, participantId }) => ({
-      participantId,
-      version: interview.anonymization.version!,
-      approvedAt: interview.anonymization.approvedAt!,
-    }));
+    return (await this.approvedInterviews(studyId, options)).map(
+      ({ interview, participantId }) => ({
+        participantId,
+        version: interview.anonymization.version!,
+        approvedAt: interview.anonymization.approvedAt!,
+      }),
+    );
   }
 
   async countApproved(studyId: string): Promise<number> {
@@ -243,6 +258,10 @@ export class InMemoryFdapiRepository implements FdapiRepository {
   }
 
   async logAccess(entry: FdapiAccessEntry): Promise<void> {
-    this.accessLog.push({ ...entry, versions: entry.versions.map((v) => ({ ...v })), at: this.now() });
+    this.accessLog.push({
+      ...entry,
+      versions: entry.versions.map((v) => ({ ...v })),
+      at: this.now(),
+    });
   }
 }

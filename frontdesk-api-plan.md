@@ -4,16 +4,16 @@ Status: draft. Implements `interviewer-api-requirements.md` in this repo (the in
 
 ## What exists today
 
-| Need | What the app already has |
-| --- | --- |
-| Hashed bearer keys, constant-time match | `src/partner-api/authenticate.ts`, `api-key.ts` |
-| Route wrapper with request ID, logging, `500` handling | `src/partner-api/with-partner.ts` |
-| Error shape `{ error: { code, message } }` | `src/partner-api/errors.ts` |
-| Rate limit in Postgres, atomic via a SQL function | `partner_rate_limit_hit()` in migration `0031` |
-| Repository pattern: interface, in-memory, Supabase, shared contract tests | `src/repositories/` |
-| OpenAPI document with a conformance test | `src/partner-api/openapi.yaml`, `openapi-conformance.test.ts` |
-| Redacted transcript storage and review screen | `interviews.redacted_transcript`, `/dashboard/studies/[studyId]/interviews/[interviewId]/export/edit`, `PATCH .../redacted-transcript` |
-| Admin check | `src/pm-auth/require-admin.ts` |
+| Need                                                                      | What the app already has                                                                                                               |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Hashed bearer keys, constant-time match                                   | `src/partner-api/authenticate.ts`, `api-key.ts`                                                                                        |
+| Route wrapper with request ID, logging, `500` handling                    | `src/partner-api/with-partner.ts`                                                                                                      |
+| Error shape `{ error: { code, message } }`                                | `src/partner-api/errors.ts`                                                                                                            |
+| Rate limit in Postgres, atomic via a SQL function                         | `partner_rate_limit_hit()` in migration `0031`                                                                                         |
+| Repository pattern: interface, in-memory, Supabase, shared contract tests | `src/repositories/`                                                                                                                    |
+| OpenAPI document with a conformance test                                  | `src/partner-api/openapi.yaml`, `openapi-conformance.test.ts`                                                                          |
+| Redacted transcript storage and review screen                             | `interviews.redacted_transcript`, `/dashboard/studies/[studyId]/interviews/[interviewId]/export/edit`, `PATCH .../redacted-transcript` |
+| Admin check                                                               | `src/pm-auth/require-admin.ts`                                                                                                         |
 
 Gaps that shape the plan:
 
@@ -25,13 +25,13 @@ Gaps that shape the plan:
 
 **Database triggers enforce the invariants, and functions perform the actions.** The API requirements' safety rules hold even if application code forgets them:
 
-| Rule | Enforced by |
-| --- | --- |
-| Deleting an approved interview writes `withdrawn` first, in the same transaction | `BEFORE DELETE` trigger on `interviews`. Covers all four delete paths, including the cascade from a study delete |
-| Changing approved redacted text withdraws it (decision 2) | `BEFORE UPDATE` trigger on `interviews`. If `redacted_transcript` changes and its hash differs from `anonymization_version`, it clears the approval and writes `withdrawn` |
-| `seq` is gap-free in commit order per study | Allocated from a per-study counter row, locked with `FOR UPDATE` |
-| Participant IDs are never reused | Same counter row, with a number that only increases |
-| Event rows survive deletes | No foreign keys from the event log to `interviews` or `studies` |
+| Rule                                                                             | Enforced by                                                                                                                                                                |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deleting an approved interview writes `withdrawn` first, in the same transaction | `BEFORE DELETE` trigger on `interviews`. Covers all four delete paths, including the cascade from a study delete                                                           |
+| Changing approved redacted text withdraws it (decision 2)                        | `BEFORE UPDATE` trigger on `interviews`. If `redacted_transcript` changes and its hash differs from `anonymization_version`, it clears the approval and writes `withdrawn` |
+| `seq` is gap-free in commit order per study                                      | Allocated from a per-study counter row, locked with `FOR UPDATE`                                                                                                           |
+| Participant IDs are never reused                                                 | Same counter row, with a number that only increases                                                                                                                        |
+| Event rows survive deletes                                                       | No foreign keys from the event log to `interviews` or `studies`                                                                                                            |
 
 Approve and withdraw are explicit admin actions, implemented as SQL functions called through `rpc`, like `partner_rate_limit_hit`.
 
@@ -53,6 +53,7 @@ All new tables and functions are prefixed `fdapi_`, short for "the API that serv
 Purely additive, applied by hand before deploying the code that uses it, like earlier migrations.
 
 **Columns on `interviews`:**
+
 - `anonymization_approved_at timestamptz`
 - `anonymization_approved_by text` (the approver's Supabase auth user ID)
 - `anonymization_version text`
@@ -62,28 +63,29 @@ Purely additive, applied by hand before deploying the code that uses it, like ea
 
 **New tables:**
 
-| Table | Columns | Notes |
-| --- | --- | --- |
-| `fdapi_study_counters` | `study_id` (pk), `last_seq bigint`, `last_participant_number int` | No foreign key to `studies`. A study-delete cascade fires the interview trigger, which needs this row to still exist |
-| `fdapi_events` | `study_id`, `seq`, `participant_id`, `type` (`approved`, `withdrawn`), `version`, `interview_id` (no foreign key, internal only), `at` | Primary key `(study_id, seq)`. Never updated or deleted |
-| `fdapi_api_keys` | `id`, `name`, `key_hash`, `revoked_at`, `created_at` | A separate scope from `api_partners` |
-| `fdapi_key_studies` | `key_id`, `study_id` | Foreign key to `studies` `on delete cascade`, so a deleted study drops out of scope and returns `404` |
-| `fdapi_rate_limits` | `key_id` (pk), `tokens real`, `refilled_at` | A token bucket: capacity 30, refilled at 2 per second (120 per minute) |
-| `fdapi_access_log` | `key_id`, `study_id`, `endpoint`, `versions jsonb`, `at` | Audit of transcript text requests. Kept for 90 days. Index on `at` |
+| Table                  | Columns                                                                                                                                | Notes                                                                                                                |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `fdapi_study_counters` | `study_id` (pk), `last_seq bigint`, `last_participant_number int`                                                                      | No foreign key to `studies`. A study-delete cascade fires the interview trigger, which needs this row to still exist |
+| `fdapi_events`         | `study_id`, `seq`, `participant_id`, `type` (`approved`, `withdrawn`), `version`, `interview_id` (no foreign key, internal only), `at` | Primary key `(study_id, seq)`. Never updated or deleted                                                              |
+| `fdapi_api_keys`       | `id`, `name`, `key_hash`, `revoked_at`, `created_at`                                                                                   | A separate scope from `api_partners`                                                                                 |
+| `fdapi_key_studies`    | `key_id`, `study_id`                                                                                                                   | Foreign key to `studies` `on delete cascade`, so a deleted study drops out of scope and returns `404`                |
+| `fdapi_rate_limits`    | `key_id` (pk), `tokens real`, `refilled_at`                                                                                            | A token bucket: capacity 30, refilled at 2 per second (120 per minute)                                               |
+| `fdapi_access_log`     | `key_id`, `study_id`, `endpoint`, `versions jsonb`, `at`                                                                               | Audit of transcript text requests. Kept for 90 days. Index on `at`                                                   |
 
 **Functions** (execute revoked from `public`, `anon` and `authenticated`, as in `0031`):
 
-| Function | Does |
-| --- | --- |
-| `fdapi_transcript_version(jsonb)` | The hash above |
+| Function                                                     | Does                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fdapi_transcript_version(jsonb)`                            | The hash above                                                                                                                                                                                                                                                                  |
 | `fdapi_approve(interview_id, approved_by, expected_version)` | Locks the counter row. Requires a completed interview with a saved redacted transcript whose current hash equals `expected_version` (what the reviewer saw). Assigns `P<n>` if the interview has no ID yet. Sets approval and version, clears `withdrawn_at`, writes `approved` |
-| `fdapi_withdraw(interview_id)` | If approved: clears `approved_at`, sets `withdrawn_at`, writes `withdrawn`. Otherwise does nothing |
-| `fdapi_rate_limit_take(key_id)` | Atomic token-bucket step. Returns allowed, or the seconds to wait |
-| `fdapi_log_access(key_id, study_id, endpoint, versions)` | Inserts an audit row. On about one call in a hundred, also deletes rows older than 90 days, the same tidy-up pattern as `partner_rate_limit_hit` |
+| `fdapi_withdraw(interview_id)`                               | If approved: clears `approved_at`, sets `withdrawn_at`, writes `withdrawn`. Otherwise does nothing                                                                                                                                                                              |
+| `fdapi_rate_limit_take(key_id)`                              | Atomic token-bucket step. Returns allowed, or the seconds to wait                                                                                                                                                                                                               |
+| `fdapi_log_access(key_id, study_id, endpoint, versions)`     | Inserts an audit row. On about one call in a hundred, also deletes rows older than 90 days, the same tidy-up pattern as `partner_rate_limit_hit`                                                                                                                                |
 
 **Triggers on `interviews`:** the delete and redacted-text triggers from the table above. Both call one internal helper that writes `withdrawn` under the counter lock.
 
 **Tests (done):** `supabase/__tests__/0034-frontdesk-api.test.ts` applies every migration in order to an in-memory Postgres (PGlite, a dev dependency), so it runs everywhere without a Supabase project or Docker. It has 34 tests covering:
+
 - the version hash
 - approve, withdraw and re-approve
 - each trigger
@@ -110,7 +112,7 @@ PGlite has a single connection, so the per-study lock that keeps `seq` in commit
 
 ## Phase 3: approval in the dashboard (done)
 
-- **Where approval happens.** On the export page (`export/page.tsx`), not the edit page. The export page shows only the *saved* redacted transcript and redirects to the editor when nothing is saved, so the admin approves exactly the text in front of them. The panel (`export/front-desk-panel.tsx`) is `print:hidden`, so it never appears in the printed report.
+- **Where approval happens.** On the export page (`export/page.tsx`), not the edit page. The export page shows only the _saved_ redacted transcript and redirects to the editor when nothing is saved, so the admin approves exactly the text in front of them. The panel (`export/front-desk-panel.tsx`) is `print:hidden`, so it never appears in the printed report.
 - **The panel** shows:
   - the status: not approved, approved as `P3` with the time, or withdrawn (re-approving keeps the same ID)
   - **Approve for Front Desk**, behind a `confirm()`. It posts the version of the text on the page, computed server-side. Disabled with the reason when the interview isn't eligible (`approvalBlocker`)

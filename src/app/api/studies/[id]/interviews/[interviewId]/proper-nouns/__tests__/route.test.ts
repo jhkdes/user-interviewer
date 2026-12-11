@@ -30,7 +30,11 @@ const get = (interviewId: string, id = STUDY) =>
   GET(new Request("http://x"), { params: { id, interviewId } });
 
 async function interview(status: "completed" | "in-progress" = "completed", studyId = STUDY) {
-  const created = await mocks.interviews.create({ studyId, firstName: "Jae", email: "j@example.com" });
+  const created = await mocks.interviews.create({
+    studyId,
+    firstName: "Jae",
+    email: "j@example.com",
+  });
   return mocks.interviews.update(created.id, {
     status,
     transcript: [

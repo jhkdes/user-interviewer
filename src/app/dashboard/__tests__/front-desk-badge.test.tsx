@@ -39,7 +39,9 @@ describe("FrontDeskBadge", () => {
   });
 
   it("shows nothing for an interview never approved", () => {
-    const { container } = render(<FrontDeskBadge interview={{ anonymization: NO_ANONYMIZATION }} />);
+    const { container } = render(
+      <FrontDeskBadge interview={{ anonymization: NO_ANONYMIZATION }} />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 });

@@ -61,7 +61,10 @@ function toManifestEntry(row: ApprovedRow): FdapiManifestEntry {
 }
 
 function toTurns(value: unknown): FdapiTurn[] {
-  return ((value as TranscriptEntry[] | null) ?? []).map(({ speaker, text }) => ({ speaker, text }));
+  return ((value as TranscriptEntry[] | null) ?? []).map(({ speaker, text }) => ({
+    speaker,
+    text,
+  }));
 }
 
 function toApiKey(row: ApiKeyRow): FdapiApiKey {
@@ -100,7 +103,9 @@ export class SupabaseFdapiRepository implements FdapiRepository {
   }
 
   async withdraw(interviewId: string): Promise<FdapiWithdrawResult> {
-    const { data, error } = await this.client.rpc("fdapi_withdraw", { p_interview_id: interviewId });
+    const { data, error } = await this.client.rpc("fdapi_withdraw", {
+      p_interview_id: interviewId,
+    });
     if (error) throw new Error(`Failed to withdraw Front Desk approval: ${error.message}`);
     return data as FdapiWithdrawResult;
   }
@@ -127,11 +132,7 @@ export class SupabaseFdapiRepository implements FdapiRepository {
     return (data as EventRow[]).map(toEvent);
   }
 
-  private approvedQuery(
-    columns: string,
-    studyId: string,
-    options: ListApprovedOptions,
-  ) {
+  private approvedQuery(columns: string, studyId: string, options: ListApprovedOptions) {
     let query = this.client
       .from("interviews")
       .select(columns)
@@ -197,7 +198,10 @@ export class SupabaseFdapiRepository implements FdapiRepository {
   async grantStudy(keyId: string, studyId: string): Promise<void> {
     const { error } = await this.client
       .from("fdapi_key_studies")
-      .upsert({ key_id: keyId, study_id: studyId }, { onConflict: "key_id,study_id", ignoreDuplicates: true });
+      .upsert(
+        { key_id: keyId, study_id: studyId },
+        { onConflict: "key_id,study_id", ignoreDuplicates: true },
+      );
     if (error) throw new Error(`Failed to grant study to Front Desk API key: ${error.message}`);
   }
 

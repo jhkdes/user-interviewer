@@ -24,7 +24,9 @@ describe("findOccurrences", () => {
 describe("redactedTextAt", () => {
   it("finds the replacement, leaving out the punctuation both sides share", () => {
     expect(at("I work at Acme.", "I work at [Company].", "Acme")).toBe("[Company]");
-    expect(at("Hi Jay, how are you?", "Hi [Participant], how are you?", "Jay")).toBe("[Participant]");
+    expect(at("Hi Jay, how are you?", "Hi [Participant], how are you?", "Jay")).toBe(
+      "[Participant]",
+    );
   });
 
   it("returns the noun itself when it wasn't replaced", () => {
@@ -105,7 +107,9 @@ describe("reviewProperNouns", () => {
   it("has no outcomes when the turns can't be paired", () => {
     const [review] = reviewProperNouns([{ text: "Acme", kind: "company" }], original, ["one turn"]);
     expect(review).toMatchObject({ occurrences: 1, outcomes: null });
-    expect(reviewProperNouns([{ text: "Acme", kind: "company" }], original, null)[0].outcomes).toBeNull();
+    expect(
+      reviewProperNouns([{ text: "Acme", kind: "company" }], original, null)[0].outcomes,
+    ).toBeNull();
   });
 
   it("doesn't count a fully replaced person as unreplaced", () => {

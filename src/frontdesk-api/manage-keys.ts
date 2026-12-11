@@ -23,8 +23,16 @@ const NAME = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 /** Splits `--studies=a,b` into IDs; each must be a UUID. */
 export function parseStudyIds(raw: string | undefined): string[] {
-  const ids = [...new Set((raw ?? "").split(",").map((s) => s.trim()).filter(Boolean))];
-  if (ids.length === 0) throw new KeyCommandError("Give at least one study ID with --studies=<id>,<id>.");
+  const ids = [
+    ...new Set(
+      (raw ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (ids.length === 0)
+    throw new KeyCommandError("Give at least one study ID with --studies=<id>,<id>.");
   const bad = ids.filter((id) => !isUuid(id));
   if (bad.length > 0) throw new KeyCommandError(`Not a study ID: ${bad.join(", ")}`);
   return ids;
@@ -46,7 +54,9 @@ async function requireStudies(studies: StudyRepository, ids: string[]) {
 /** Creates a key scoped to the given studies. Returns the key itself, which is never stored. */
 export async function createKey({ fdapi, studies }: KeyDeps, name: string, studyIds: string[]) {
   if (!NAME.test(name)) {
-    throw new KeyCommandError("Name must be 2-63 characters: lower-case letters, digits and hyphens.");
+    throw new KeyCommandError(
+      "Name must be 2-63 characters: lower-case letters, digits and hyphens.",
+    );
   }
   if ((await fdapi.listApiKeys()).some((k) => k.name === name)) {
     throw new KeyCommandError(`A Front Desk key named "${name}" already exists.`);

@@ -79,7 +79,9 @@ export function FrontDeskPanel({
   }
 
   function withdraw() {
-    if (!confirm("Withdraw this transcript from Front Desk? It stops being served within a minute.")) {
+    if (
+      !confirm("Withdraw this transcript from Front Desk? It stops being served within a minute.")
+    ) {
       return;
     }
     void send({ method: "DELETE" }, "Failed to withdraw.");
@@ -96,8 +98,7 @@ export function FrontDeskPanel({
           `Approved as ${status.participantId} on ${new Date(status.approvedAt).toLocaleString()}. Front Desk can quote this redacted transcript.`}
         {status.kind === "withdrawn" &&
           `Withdrawn. Front Desk no longer serves this transcript. Approving again publishes it as ${status.participantId}.`}
-        {status.kind === "not-approved" &&
-          "Not approved. Front Desk can't see this interview."}
+        {status.kind === "not-approved" && "Not approved. Front Desk can't see this interview."}
       </p>
 
       <div className="mt-3 flex gap-2">

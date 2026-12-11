@@ -4,8 +4,12 @@ import { generateFrontDeskKey } from "@/frontdesk-api/api-key";
 import { decodeCursor, encodeCursor } from "@/frontdesk-api/tokens";
 
 const holder = vi.hoisted(() => ({ world: null as unknown as World }));
-vi.mock("@/repositories/get-fdapi-repository", () => ({ getFdapiRepository: () => holder.world.fdapi }));
-vi.mock("@/repositories/get-study-repository", () => ({ getStudyRepository: () => holder.world.studies }));
+vi.mock("@/repositories/get-fdapi-repository", () => ({
+  getFdapiRepository: () => holder.world.fdapi,
+}));
+vi.mock("@/repositories/get-study-repository", () => ({
+  getStudyRepository: () => holder.world.studies,
+}));
 
 import { GET as getChanges } from "../studies/[studyId]/changes/route";
 import { GET as getStudy } from "../studies/[studyId]/route";
@@ -24,7 +28,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const study = (o: Parameters<typeof call>[2] = {}) => call(getStudy, w.study.id, { key: w.key, ...o });
+const study = (o: Parameters<typeof call>[2] = {}) =>
+  call(getStudy, w.study.id, { key: w.key, ...o });
 const transcripts = (query = "", o: Parameters<typeof call>[2] = {}) =>
   call(getTranscripts, w.study.id, { key: w.key, path: "/transcripts", query, ...o });
 const changes = (query = "", o: Parameters<typeof call>[2] = {}) =>
@@ -54,7 +59,12 @@ describe("authentication, rate limit and scope", () => {
 
   it("answers one identical 404 for an unknown, out-of-scope or malformed study", async () => {
     const bodies = [];
-    for (const studyId of ["5f2de8a6-0000-4b2f-b4d5-50ae1c300a46", w.otherStudy.id, "not-a-uuid", "'; drop"]) {
+    for (const studyId of [
+      "5f2de8a6-0000-4b2f-b4d5-50ae1c300a46",
+      w.otherStudy.id,
+      "not-a-uuid",
+      "'; drop",
+    ]) {
       for (const handler of [getStudy, getTranscripts, getChanges]) {
         const res = await call(handler, studyId, { key: w.key });
         expect(res.status).toBe(404);
@@ -62,7 +72,9 @@ describe("authentication, rate limit and scope", () => {
       }
     }
     expect(new Set(bodies)).toEqual(
-      new Set([JSON.stringify({ error: { code: "study_not_found", message: "Study not found." } })]),
+      new Set([
+        JSON.stringify({ error: { code: "study_not_found", message: "Study not found." } }),
+      ]),
     );
   });
 
@@ -139,7 +151,10 @@ describe("GET /studies/{studyId}", () => {
   it("returns a null text link for a study without one, and 0 approved", async () => {
     await w.fdapi.grantStudy(w.keyId, w.otherStudy.id);
     const body = await (await call(getStudy, w.otherStudy.id, { key: w.key })).json();
-    expect(body.interviewUrls).toEqual({ voice: "https://ui.example/interview/other-token", text: null });
+    expect(body.interviewUrls).toEqual({
+      voice: "https://ui.example/interview/other-token",
+      text: null,
+    });
     expect(body.researchTopic).toBeNull();
     expect(body.approvedTranscriptCount).toBe(0);
   });
@@ -197,16 +212,24 @@ describe("GET /studies/{studyId}/transcripts", () => {
     const approved = [];
     for (let i = 0; i < 4; i++) approved.push(await w.approvedInterview(`Answer ${i}`));
     const first = await (await transcripts("limit=2")).json();
-    expect(first.transcripts.map((t: { participantId: string }) => t.participantId)).toEqual(["P1", "P2"]);
+    expect(first.transcripts.map((t: { participantId: string }) => t.participantId)).toEqual([
+      "P1",
+      "P2",
+    ]);
 
     await w.fdapi.withdraw(approved[0].interview.id);
     const second = await (await transcripts(`limit=2&page=${first.nextPage}`)).json();
-    expect(second.transcripts.map((t: { participantId: string }) => t.participantId)).toEqual(["P3", "P4"]);
+    expect(second.transcripts.map((t: { participantId: string }) => t.participantId)).toEqual([
+      "P3",
+      "P4",
+    ]);
     expect(second.nextPage).toBeNull();
 
     // The withdrawal comes after the first page's cursor, so /changes reports it.
     const feed = await (await changes(`cursor=${first.cursor}`)).json();
-    expect(feed.changes).toEqual([{ participantId: "P1", type: "withdrawn", at: "2026-12-05T10:00:00Z" }]);
+    expect(feed.changes).toEqual([
+      { participantId: "P1", type: "withdrawn", at: "2026-12-05T10:00:00Z" },
+    ]);
   });
 
   it("reads the cursor before the rows", async () => {
@@ -215,7 +238,9 @@ describe("GET /studies/{studyId}/transcripts", () => {
     const head = w.fdapi.getHeadSeq.bind(w.fdapi);
     const list = w.fdapi.listApproved.bind(w.fdapi);
     vi.spyOn(w.fdapi, "getHeadSeq").mockImplementation(async (s) => (order.push("head"), head(s)));
-    vi.spyOn(w.fdapi, "listApproved").mockImplementation(async (s, o) => (order.push("rows"), list(s, o)));
+    vi.spyOn(w.fdapi, "listApproved").mockImplementation(
+      async (s, o) => (order.push("rows"), list(s, o)),
+    );
     await transcripts();
     expect(order).toEqual(["head", "rows"]);
   });
@@ -319,10 +344,18 @@ describe("GET /studies/{studyId}/changes", () => {
   });
 
   it("returns an empty list and the same cursor when nothing is new", async () => {
-    expect(await (await changes()).json()).toEqual({ cursor: encodeCursor(0), hasMore: false, changes: [] });
+    expect(await (await changes()).json()).toEqual({
+      cursor: encodeCursor(0),
+      hasMore: false,
+      changes: [],
+    });
     await w.approvedInterview();
     const cursor = (await (await changes()).json()).cursor;
-    expect(await (await changes(`cursor=${cursor}`)).json()).toEqual({ cursor, hasMore: false, changes: [] });
+    expect(await (await changes(`cursor=${cursor}`)).json()).toEqual({
+      cursor,
+      hasMore: false,
+      changes: [],
+    });
   });
 
   it("pages with hasMore until the feed is read", async () => {
@@ -331,19 +364,31 @@ describe("GET /studies/{studyId}/changes", () => {
     expect([first.changes.length, first.hasMore, decodeCursor(first.cursor)]).toEqual([2, true, 2]);
     const second = await (await changes(`limit=2&cursor=${first.cursor}`)).json();
     const third = await (await changes(`limit=2&cursor=${second.cursor}`)).json();
-    expect([third.changes.length, third.hasMore, decodeCursor(third.cursor)]).toEqual([1, false, 5]);
+    expect([third.changes.length, third.hasMore, decodeCursor(third.cursor)]).toEqual([
+      1,
+      false,
+      5,
+    ]);
   });
 
   it("reports a deleted interview as withdrawn", async () => {
     const a = await w.approvedInterview();
     await w.interviews.delete(a.interview.id);
     const body = await (await changes(`cursor=${encodeCursor(1)}`)).json();
-    expect(body.changes).toEqual([{ participantId: "P1", type: "withdrawn", at: "2026-12-05T10:00:00Z" }]);
+    expect(body.changes).toEqual([
+      { participantId: "P1", type: "withdrawn", at: "2026-12-05T10:00:00Z" },
+    ]);
     expect((await (await transcripts()).json()).transcripts).toEqual([]);
   });
 
   it("answers 400 for a malformed cursor or limit", async () => {
-    for (const query of ["cursor=", "cursor=abc", "cursor=eyJ2IjoyLCJzZXEiOjF9", "limit=501", "limit=-1"]) {
+    for (const query of [
+      "cursor=",
+      "cursor=abc",
+      "cursor=eyJ2IjoyLCJzZXEiOjF9",
+      "limit=501",
+      "limit=-1",
+    ]) {
       expect((await changes(query)).status, query).toBe(400);
     }
   });

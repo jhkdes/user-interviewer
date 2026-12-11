@@ -92,7 +92,10 @@ describe("FrontDeskPanel", () => {
   it("shows the server's error, e.g. when the text changed", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: "Reload and review it again." }) }),
+      vi.fn().mockResolvedValue({
+        ok: false,
+        json: async () => ({ error: "Reload and review it again." }),
+      }),
     );
     vi.stubGlobal("confirm", () => true);
     renderPanel();

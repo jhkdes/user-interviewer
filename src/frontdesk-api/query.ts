@@ -17,7 +17,10 @@ export const MAX_IDS = 50;
 export function parseIds(raw: string): Parsed<string[]> {
   const ids = raw.split(",").map((id) => id.trim());
   if (ids.some((id) => !PARTICIPANT_ID.test(id))) {
-    return { ok: false, message: "ids must be a comma-separated list of participant IDs such as P1,P3." };
+    return {
+      ok: false,
+      message: "ids must be a comma-separated list of participant IDs such as P1,P3.",
+    };
   }
   const unique = [...new Set(ids)];
   if (unique.length > MAX_IDS) {

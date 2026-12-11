@@ -14,7 +14,8 @@ import { buildWorld, type World } from "./world";
 let w: World;
 let deps: World & { fdapi: World["fdapi"]; studies: World["studies"] };
 
-const bearer = (key: string) => new Request("http://x", { headers: { Authorization: `Bearer ${key}` } });
+const bearer = (key: string) =>
+  new Request("http://x", { headers: { Authorization: `Bearer ${key}` } });
 
 beforeEach(async () => {
   w = await buildWorld();
@@ -33,7 +34,10 @@ describe("parseStudyIds", () => {
 
 describe("Front Desk key management", () => {
   it("creates a working fdk_ key scoped to the given studies, storing only its hash", async () => {
-    const { plaintext, key, studies } = await createKey(deps, "front-desk-2", [w.study.id, w.otherStudy.id]);
+    const { plaintext, key, studies } = await createKey(deps, "front-desk-2", [
+      w.study.id,
+      w.otherStudy.id,
+    ]);
 
     expect(plaintext).toMatch(/^fdk_[A-Za-z0-9_-]{43}$/);
     expect(key.keyHash).not.toContain(plaintext);
@@ -59,7 +63,9 @@ describe("Front Desk key management", () => {
     await removeStudies(deps, "front-desk", [w.study.id]);
     expect(await w.fdapi.listScope(w.keyId)).toEqual([w.otherStudy.id]);
 
-    await expect(grantStudies(deps, "nobody", [w.study.id])).rejects.toThrow('No Front Desk key named "nobody"');
+    await expect(grantStudies(deps, "nobody", [w.study.id])).rejects.toThrow(
+      'No Front Desk key named "nobody"',
+    );
   });
 
   it("revokes a key so it stops authenticating", async () => {

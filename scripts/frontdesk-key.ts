@@ -60,7 +60,9 @@ async function main() {
     if (keys.length === 0) console.log("No Front Desk keys yet.");
     for (const { key, studies } of keys) {
       const status = key.revokedAt ? `REVOKED ${key.revokedAt.toISOString()}` : "active";
-      console.log(`${key.name}  (id: ${key.id})  created ${key.createdAt.toISOString()}  ${status}`);
+      console.log(
+        `${key.name}  (id: ${key.id})  created ${key.createdAt.toISOString()}  ${status}`,
+      );
       if (studies.length === 0) console.log("    (no studies)");
       studies.forEach((s) => console.log(describeStudy(s)));
     }
@@ -68,7 +70,11 @@ async function main() {
   }
 
   if (args.create) {
-    const { plaintext, key, studies } = await createKey(deps, args.create, parseStudyIds(args.studies));
+    const { plaintext, key, studies } = await createKey(
+      deps,
+      args.create,
+      parseStudyIds(args.studies),
+    );
     console.log(`Front Desk key created: ${key.name} (id: ${key.id}), for:`);
     studies.forEach((s) => console.log(describeStudy(s)));
     console.log("");
@@ -88,7 +94,9 @@ async function main() {
     const ids = parseStudyIds(args.studies);
     const { key } = await removeStudies(deps, args["remove-studies"], ids);
     console.log(`${key.name} can no longer read: ${ids.join(", ")}`);
-    console.log("Front Desk gets 404 study_not_found for them from now on, and drops what it cached.");
+    console.log(
+      "Front Desk gets 404 study_not_found for them from now on, and drops what it cached.",
+    );
     return;
   }
 
